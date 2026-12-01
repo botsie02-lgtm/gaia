@@ -25,6 +25,7 @@ app.innerHTML = `
       <label><input id="thermal" type="checkbox" /> Thermal contacts (physical)</label>
       <label>Biology <select id="biology"><option value="off" selected>Disabled</option><option value="on">Needs</option></select></label>
       <label><input id="drinking" type="checkbox" /> Finite drinking scenario</label>
+      <label><input id="feeding" type="checkbox" /> Finite feeding scenario</label>
       <label><input id="turnover" type="checkbox" disabled /> Physical water turnover</label>
       <label>Loss (mg/hour) <input id="loss-rate" type="number" min="0" step="1" value="500000" /></label>
       <label><input id="adaptive" type="checkbox" /> Adaptive motivation</label>
@@ -68,6 +69,7 @@ const chosenThermal = () => chosenResourceMode() === 'physical' && thermalSelect
 const biologySelect = get<HTMLSelectElement>('biology');
 const durationSelect = get<HTMLSelectElement>('tick-duration');
 const drinkingSelect = get<HTMLInputElement>('drinking');
+const feedingSelect = get<HTMLInputElement>('feeding');
 const turnoverSelect = get<HTMLInputElement>('turnover');
 const adaptiveSelect = get<HTMLInputElement>('adaptive');
 const discoverySelect = get<HTMLInputElement>('discovery');
@@ -81,13 +83,17 @@ const drinkingOptions = () => drinkingSelect.checked ? {
   sources: [{ x: 30, y: 17, massKg: 16, temperatureC: 20 }],
   doseKg: 0.5, bodyCapacityKg: 1, thirstReliefPerKg: 1.6,
 } : false as const;
-const scenarioBiology = () => drinkingSelect.checked ? {
-  initial: { hunger: 0, thirst: 0.95, fatigue: 0, condition: 1 },
+const feedingOptions=()=>feedingSelect.checked?{
+  sources:[{x:27,y:17,massKg:8,temperatureC:20,materialId:'sucrose',foodProfileId:'sucrose-crystal-v1'}],
+  biologicalProfileId:'sucrose-digesting-omnivore-v1',doseKg:.125,digestiveCapacityKg:.5,hungerReliefPerKg:6.4,
+}:false as const;
+const scenarioBiology = () => drinkingSelect.checked || feedingSelect.checked ? {
+  initial: { hunger: feedingSelect.checked?.95:0, thirst: drinkingSelect.checked?.95:0, fatigue: 0, condition: 1 },
 } : chosenBiology();
 const chosenBiology = () => biologySelect.value === 'on';
 const chosenMode = (): WorldAgentMode => policySelect.value === 'legacy' ? 'legacy' :
   policySelect.value === 'motivated' ? 'motivated' : 'knowledge';
-let world: World = createWorld(12345, { agentMode: chosenMode(), resourceMode: chosenResourceMode(), thermal: chosenThermal(), biology: scenarioBiology(), drinking: drinkingOptions(), ...survivalOptions(), tickDurationSeconds: Number(durationSelect.value) });
+let world: World = createWorld(12345, { agentMode: chosenMode(), resourceMode: chosenResourceMode(), thermal: chosenThermal(), biology: scenarioBiology(), drinking: drinkingOptions(), feeding:feedingOptions(), ...survivalOptions(), tickDurationSeconds: Number(durationSelect.value) });
 let selectedAgentId: number | null = null;
 let running = true;
 let selected: { x: number; y: number } | null = null;
@@ -140,6 +146,10 @@ function inspect(): void {
       (s.availableKg === 0 ? ' (exhausted)' : ''));
     lines.push(...physicalLines('deposit', s.id));
   }
+  for(const s of world.foodSources??[])if(s.x===x&&s.y===y){
+    lines.push('Food source #'+s.id+': '+s.availableKg+' kg '+s.materialId+' · '+s.foodProfileId);
+    lines.push(...physicalLines('deposit',s.id));
+  }
   for (const deposit of deposits) lines.push(`${deposit.material} deposit #${deposit.id}: ${deposit.amount} remaining`);
   for (const agent of agents) lines.push(`${agent.faction} #${agent.id}: abstract energy ${agent.energy.toFixed(0)}, cargo ${agent.cargo.wood} wood / ${agent.cargo.stone} stone${agent.resting ? ' (resting)' : ''}`);
   for (const agent of agents) {
@@ -159,6 +169,13 @@ function inspect(): void {
           (e.value.availableKg === 0 ? ' / exhausted at sighting' : '') + ' · tick ' + e.lastObservedTick);
       }
     }
+    if(world.feeding&&world.consumption){
+      const n=world.consumption.getNutrition(agent.id),r=agent.lastOutcome?.feeding;
+      lines.push('  Digestive contents '+world.consumption.digestiveMassKg(agent.id)+' / '+n.capacityKg+' kg · '+n.biologicalProfileId+' · sequence '+n.lastFeedingSequence);
+      for(const s of world.physicalInventory!.forOwner(n.digestiveOwnerId)) lines.push('    #'+s.sampleId+' '+s.materialId+' '+s.massKg+' kg · '+s.temperatureC+' °C');
+      if(r)lines.push('  Committed feed '+r.massKg+' kg · hunger relief '+r.hungerRelief+' · reference food energy '+r.referenceFoodEnergyJ+' J · metabolic credit '+r.metabolicEnergyCreditedJ+' J');
+      for(const e of agent.memory.query({kind:'food-source'}))if(e.value.kind==='food-source')lines.push('  Food #'+e.value.id+' ('+e.value.x+','+e.value.y+') '+e.value.availableKg+' kg last seen · '+e.value.foodProfileId+' · '+e.status+' · tick '+e.lastObservedTick);
+    }
     if (agent.lastOutcome) {
       const o = agent.lastOutcome;
       lines.push('  Resolved tick ' + o.tick + ': ' + o.requested + ' → ' + o.kind +
@@ -171,7 +188,7 @@ function inspect(): void {
         '  Fatigue ' + percent(b.fatigue) + ' · Condition ' + percent(b.condition),
         '  Current biological urgency (post-action): ' + rankMotivations(b, world.biology.config)
           .map(m => m.kind + ' ' + percent(m.urgency)).join(' > '),
-        world.drinking ? (world.waterTurnover?'  Finite retained and waste water; no food or recycling.':'  Finite retained water; no food or waste removal.') :
+        world.feeding ? '  Finite ingestion; no digestion, metabolism or replenishment.' : world.drinking ? (world.waterTurnover?'  Finite retained and waste water; no food or recycling.':'  Finite retained water; no food or waste removal.') :
           '  No feeding/drinking available; condition zero is not death.');
     }
     if(agent.discoveryState){
@@ -254,6 +271,10 @@ function render(): void {
     context!.lineWidth = 2;
     context!.strokeRect(s.x * TILE + 1, s.y * TILE + 1, TILE - 2, TILE - 2);
   }
+  for(const s of world.foodSources??[]){
+    context!.strokeStyle=s.availableKg>0?'#eab45c':'#778899';context!.lineWidth=2;
+    context!.strokeRect(s.x*TILE+3,s.y*TILE+3,TILE-6,TILE-6);
+  }
   readout.textContent = `Tick ${world.tick.toLocaleString()} · ${world.width} × ${world.height}`;
   mode.textContent = running ? 'RUNNING' : 'PAUSED';
   mode.classList.toggle('paused', !running);
@@ -263,7 +284,7 @@ function render(): void {
     'Physical hearth retains fuel; combustion and abstract heat are disabled.' :
     'Once built, the hearth burns wood to generate and lose abstract heat over time.';
   get<HTMLParagraphElement>('biology-rule').textContent = world.biology ?
-    (world.drinking ? 'Finite physical drinking: blue outline = source, gray = exhausted. Waste is never potable. No food, replenishment or death.' :
+    (world.feeding ? 'Finite physical feeding: gold outline = food. Ingestion retains matter, without digestion or metabolic energy.' : world.drinking ? 'Finite physical drinking: blue outline = source, gray = exhausted. Waste is never potable. No food, replenishment or death.' :
     world.agentMode === 'motivated' ?
       'Incomplete deprivation scenario: motivated search cannot discover food or water yet. Voluntary rest is enabled; mandatory abstract-energy recovery takes priority. No consumption or death.' :
       'Incomplete deprivation scenario: no food or water consumption, death or motivation-driven actions. Abstract energy controls rest.') : '';
@@ -279,6 +300,8 @@ function render(): void {
       ['Source water (kg)', world.waterSources!.reduce((n,s)=>n+s.availableKg,0)],
       ['Retained body water (kg)', world.agents.reduce((n,a)=>n+world.consumption!.reservoirMassKg(a.id),0)],
     ] : []),
+    ...(world.feeding?[['Food source (kg)',world.foodSources!.reduce((n,s)=>n+s.availableKg,0)],
+      ['Retained food (kg)',world.agents.reduce((n,a)=>n+world.consumption!.digestiveMassKg(a.id),0)]]:[]),
     ['Modeled seconds / tick', world.tickDurationSeconds],
     ['Modeled elapsed seconds', world.tick * world.tickDurationSeconds],
     ['Resource mode', world.resourceMode],
@@ -333,15 +356,15 @@ function regenerate(): void {
   if(!drinkingSelect.checked)turnoverSelect.checked=false;
   turnoverSelect.disabled=!drinkingSelect.checked;
   if(adaptiveSelect.checked||discoverySelect.checked)policySelect.value='motivated';
-  if (drinkingSelect.checked) { policySelect.value = 'motivated'; resourceSelect.value = 'physical'; }
-  policySelect.disabled = drinkingSelect.checked||adaptiveSelect.checked||discoverySelect.checked;
-  resourceSelect.disabled = drinkingSelect.checked;
+  if (drinkingSelect.checked||feedingSelect.checked) { policySelect.value = 'motivated'; resourceSelect.value = 'physical'; }
+  policySelect.disabled = drinkingSelect.checked||feedingSelect.checked||adaptiveSelect.checked||discoverySelect.checked;
+  resourceSelect.disabled = drinkingSelect.checked||feedingSelect.checked;
   thermalSelect.disabled = chosenResourceMode() === 'legacy';
   if (chosenMode() === 'motivated') biologySelect.value = 'on';
   biologySelect.disabled = chosenMode() === 'motivated';
   const seed = Number(seedInput.value);
   if (!Number.isFinite(seed)) { seedInput.value = '12345'; return; }
-  world = createWorld(Math.trunc(seed), { agentMode: chosenMode(), resourceMode: chosenResourceMode(), thermal: chosenThermal(), biology: scenarioBiology(), drinking: drinkingOptions(), ...survivalOptions(), tickDurationSeconds: Number(durationSelect.value) });
+  world = createWorld(Math.trunc(seed), { agentMode: chosenMode(), resourceMode: chosenResourceMode(), thermal: chosenThermal(), biology: scenarioBiology(), drinking: drinkingOptions(), feeding:feedingOptions(), ...survivalOptions(), tickDurationSeconds: Number(durationSelect.value) });
   selectedAgentId = null;
   selected = null;
   inspector.textContent = 'Click a tile to inspect its terrain and entities.';
@@ -357,6 +380,7 @@ resourceSelect.addEventListener('change', () => {
 thermalSelect.addEventListener('change', regenerate);
 biologySelect.addEventListener('change', regenerate);
 drinkingSelect.addEventListener('change', regenerate);
+feedingSelect.addEventListener('change',regenerate);
 turnoverSelect.addEventListener('change', regenerate);
 adaptiveSelect.addEventListener('change', regenerate);
 discoverySelect.addEventListener('change', regenerate);

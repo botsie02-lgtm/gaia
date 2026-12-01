@@ -39,7 +39,7 @@ export function runMotivatedAudit(input:MotivatedAuditConfig) {
       check(o.requested===a.decision?.action.kind&&(o.status==='failed')===(o.kind==='rejected'),'receipt/request mismatch');
       // Fail closed, rather than silently dropping a newly supported action.
       if(o.requested==='drink'||o.kind==='drink')throw new Error('Motivated audit: drink in drinking-disabled scenario');
-      desired[m.desiredGoal]++; selected[m.selectedGoal??'none']++; requested[o.requested]++; actual[o.kind]++;
+      desired[m.desiredGoal]++; selected[m.selectedGoal??'none']++; requested[o.requested as keyof typeof requested]++; actual[o.kind as keyof typeof actual]++;
       if(m.desiredGoal!==m.selectedGoal)goalMismatch++;
       const cargo=a.cargo.wood+a.cargo.stone, delta=cargo-prior.cargo, distance=Math.abs(a.x-prior.x)+Math.abs(a.y-prior.y);
       if(o.kind==='move') {

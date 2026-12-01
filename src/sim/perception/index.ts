@@ -11,6 +11,7 @@ export interface PerceptionWorld {
   readonly structures: readonly Readonly<Pick<Hearth, 'id' | 'kind' | 'structure' | 'x' | 'y'>>[];
   readonly hub: Readonly<World['hub']>;
   readonly waterSources?: World['waterSources'];
+  readonly foodSources?: World['foodSources'];
 }
 
 export interface PerceptionOptions {
@@ -29,7 +30,10 @@ export type ObservedHub = Readonly<World['hub'] & { kind: 'hub' }>;
 
 export type ObservedWaterSource = NonNullable<World['waterSources']>[number];
 
+export type ObservedFoodSource = NonNullable<World['foodSources']>[number];
+
 export interface Observation {
+  readonly foodSources?: readonly ObservedFoodSource[];
   readonly waterSources?: readonly ObservedWaterSource[];
   readonly tick: number;
   readonly observer: ObservedAgent;
@@ -167,5 +171,8 @@ export function observeAgent(world: PerceptionWorld, observerId: number,
     ...(world.waterSources ? { waterSources: Object.freeze(world.waterSources.filter(seen)
       .map(s => Object.freeze({ id: s.id, kind: s.kind, x: s.x, y: s.y, availableKg: s.availableKg }))
       .sort(byId)) } : {}),
+    ...(world.foodSources ? { foodSources:Object.freeze(world.foodSources.filter(seen).map(s=>Object.freeze({
+      id:s.id,kind:s.kind,x:s.x,y:s.y,materialId:s.materialId,phase:s.phase,foodProfileId:s.foodProfileId,
+      biologicalProfileId:s.biologicalProfileId,availableKg:s.availableKg})).sort(byId)) } : {}),
   });
 }

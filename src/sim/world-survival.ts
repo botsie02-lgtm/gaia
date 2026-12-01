@@ -62,13 +62,17 @@ export function planAdaptive(world: World, agent: Agent, input: MotivationInput)
 export function finishAdaptive(agent: Agent, outcome: ResolvedAction): void {
   const state=agent.adaptiveState, action=agent.decision?.action;
   if (!state || !action) throw new Error('Missing adaptive request');
-  const drink=outcome.drinking;
+  const drink=outcome.drinking,feed=outcome.feeding;
+  if((outcome.kind==='feed')!==!!feed||(feed&&(action.kind!=='feed'||feed.agentId!==agent.id||
+    feed.sourceOwnerId!=='deposit:'+action.targetId||feed.foodProfileId!==action.foodProfileId||feed.sequence!==action.sequence)))
+    throw new Error('Invalid committed feed evidence');
   if ((outcome.kind==='drink') !== !!drink ||
       (drink && (action.kind!=='drink'||drink.agentId!==agent.id||drink.sourceOwnerId!=='deposit:'+action.targetId)))
     throw new Error('Invalid committed drink evidence');
   const feedback: AdaptiveFeedback=Object.freeze({agentId:agent.id,tick:outcome.tick,requested:outcome.requested,
     actual:outcome.kind,status:outcome.status,...(drink && action.kind==='drink'?
-      {drink:Object.freeze({targetId:action.targetId,sequence:drink.sequence,relief:drink.thirstRelief})}:{})});
+      {drink:Object.freeze({targetId:action.targetId,sequence:drink.sequence,relief:drink.thirstRelief})}:{}),
+    ...(feed&&action.kind==='feed'?{feed:Object.freeze({targetId:action.targetId,sequence:feed.sequence,relief:feed.hungerRelief})}:{})});
   agent.adaptiveState=restoreAdaptiveState(resolveAdaptiveFeedback(state,feedback));
   agent.adaptiveFeedback=feedback;
 }
@@ -96,6 +100,12 @@ export function preflightEnhancedTick(world: World): void {
     for(const a of world.agents)
       if(world.consumption!.getWaterTurnover(a.id).throughMs!==world.tick*ms)
         throw new Error('Turnover cursor does not match completed World time');
+  }
+  if(world.feeding){
+    const registered=world.consumption!.snapshot().nutrition!.individuals;
+    if(registered.length!==world.agents.length||new Set(world.agents.map(a=>a.id)).size!==registered.length)
+      throw new Error('Nutrition population changed');
+    for(const a of world.agents) world.consumption!.getNutrition(a.id);
   }
   if(world.discovery) {
     const ids=new Set<number>();

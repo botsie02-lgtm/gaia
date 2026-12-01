@@ -1,12 +1,13 @@
 import type { Inventory, Material, Position, Terrain } from '../model.js';
 import { searchBucket, type MemorySnapshot } from '../memory/index.js';
-import type { Observation, ObservedDeposit, ObservedHub, ObservedWaterSource } from '../perception/index.js';
+import type { Observation, ObservedDeposit, ObservedHub, ObservedWaterSource, ObservedFoodSource } from '../perception/index.js';
 
 export type AgentAction =
   | { readonly kind: 'rest' | 'idle' }
   | { readonly kind: 'harvest' | 'deliver'; readonly targetId: number }
   | { readonly kind: 'move'; readonly to: Readonly<Position> }
-  | { readonly kind: 'drink'; readonly targetId: number; readonly sequence: number };
+  | { readonly kind: 'drink'; readonly targetId: number; readonly sequence: number }
+  | { readonly kind: 'feed'; readonly targetId: number; readonly sequence: number; readonly foodProfileId: string };
 
 export interface Decision {
   readonly intention: string;
@@ -86,6 +87,32 @@ export function knownWaterRequest(observation: Observation, memory: MemorySnapsh
   return { targetId: target.id, observed: observed.has(target.id),
     decision: first ? move('Seek water #' + target.id, first) :
       decision('Drink water #' + target.id, { kind: 'drink', targetId: target.id, sequence }) };
+}
+
+export function knownFoodRequest(observation: Observation, memory: MemorySnapshot,
+  doseKg: number, sequence: number, biologicalProfileId: string): { decision: Decision; targetId: number; observed: boolean } | null {
+  const terrain = new Map<string, Terrain>();
+  const seenTiles = new Set(observation.terrain.map(key));
+  const observed = new Map((observation.foodSources ?? []).map(s => [s.id,s]));
+  const candidates = new Map<number, ObservedFoodSource>();
+  for (const e of memory.entries) {
+    if (e.status === 'absent') continue;
+    const v = e.value;
+    if (v.kind === 'terrain') terrain.set(key(v), v.terrain);
+    else if (v.kind === 'food-source' && !seenTiles.has(key(v)) && !observed.has(v.id))
+      candidates.set(v.id,v);
+  }
+  for (const t of observation.terrain) terrain.set(key(t), t.terrain);
+  for (const s of observed.values()) candidates.set(s.id,s);
+  const reachable = routes(observation.observer, terrain);
+  const target = [...candidates.values()].filter(s => s.biologicalProfileId===biologicalProfileId && s.availableKg >= doseKg && reachable.has(key(s)))
+    .sort((a,b) => reachable.get(key(a))!.distance - reachable.get(key(b))!.distance ||
+      Number(observed.has(b.id))-Number(observed.has(a.id)) || a.id-b.id)[0];
+  if (!target) return null;
+  const first = reachable.get(key(target))!.first;
+  return { targetId: target.id, observed: observed.has(target.id),
+    decision: first ? move('Seek food #' + target.id, first) :
+      decision('Eat food #' + target.id, { kind: 'feed', targetId: target.id, sequence, foodProfileId:target.foodProfileId }) };
 }
 
 /** Pure, faction-neutral policy. No World, RNG, global history or stockpile access. */

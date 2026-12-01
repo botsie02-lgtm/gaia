@@ -1,4 +1,4 @@
-import { decideAgent, knownWaterRequest } from '../index.js';
+import { decideAgent, knownWaterRequest, knownFoodRequest } from '../index.js';
 import type { AgentAction, AgentInternal, Decision, PolicyConfig } from '../index.js';
 import { rankMotivations } from '../../biology/index.js';
 import type { BiologicalState, BiologyConfig } from '../../biology/index.js';
@@ -45,6 +45,7 @@ export interface MotivationInput {
   readonly previous?: GoalState | null;
   /** Own reservoir free capacity and next sequence, plus public dose; no source registry. */
   readonly drinking?: Readonly<{ doseKg: number; freeCapacityKg: number; sequence: number }>;
+  readonly feeding?: Readonly<{ doseKg:number; freeCapacityKg:number; sequence:number; biologicalProfileId:string }>;
 }
 export type Opportunity = 'self' | 'observed' | 'remembered' | 'frontier' | 'unknown' | 'none-known' | 'not-evaluated';
 export type Feasibility = 'requestable' | 'search-only' | 'blocked';
@@ -144,7 +145,7 @@ function cost(action: AgentAction, c: MotivationConfig): number {
   switch (action.kind) {
     case 'move': return c.moveCost;
     case 'harvest': return c.harvestCost;
-    case 'deliver': case 'drink': return c.deliverCost;
+    case 'deliver': case 'drink': case 'feed': return c.deliverCost;
     case 'rest': return c.restCost;
     case 'idle': return 0;
   }
@@ -218,9 +219,23 @@ export function decideMotivatedAgent(input: MotivationInput,
       'requestable', route.decision, route.observed ? 0 : c.rememberedPenalty, route.targetId) :
       seek('obtain-water', u);
   };
+  const feeding=input.feeding;
+  if(feeding&&(!Number.isSafeInteger(feeding.doseKg*1024)||feeding.doseKg<=0||
+    !Number.isSafeInteger(feeding.freeCapacityKg*1024)||feeding.freeCapacityKg<0||
+    !Number.isSafeInteger(feeding.sequence)||feeding.sequence<1||typeof feeding.biologicalProfileId!=='string'))
+    throw new RangeError('Invalid own feeding state');
+  const food=():GoalEvaluation=>{
+    const u=urgency('feed');
+    if(!feeding)return seek('obtain-food',u);
+    if(legacyRest||feeding.freeCapacityKg<feeding.doseKg)
+      return evaluate('obtain-food',u,'self','blocked',null);
+    const route=knownFoodRequest(o,m,feeding.doseKg,feeding.sequence,feeding.biologicalProfileId);
+    return route?evaluate('obtain-food',u,route.observed?'observed':'remembered','requestable',route.decision,
+      route.observed?0:c.rememberedPenalty,route.targetId):seek('obtain-food',u);
+  };
   const evaluations = Object.freeze([
     water(),
-    seek('obtain-food', urgency('feed')),
+    food(),
     evaluate('rest', urgency('rest'), 'self', 'requestable', request('Rest', { kind: 'rest' })),
     evaluate('gather', c.gatherUrgency, legacyRest ? 'not-evaluated' : visibleTarget ? 'observed' : rememberedTarget ? 'remembered' : 'none-known',
       work ? 'requestable' : 'blocked', work, rememberedTarget ? c.rememberedPenalty : 0, work ? targetId : null),

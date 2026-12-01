@@ -4,6 +4,7 @@ import type { AgentAction } from './agents/index.js';
 import { PhysicalConsumption } from './biology/consumption/index.js';
 import { resourceOwnerId } from './resource-actions/index.js';
 import { resolved } from './world-biology.js';
+import { nutritionRegistration, bindFoodSources } from './world-feeding.js';
 import { turnoverRegistration } from './world-survival.js';
 import type { ResolvedAction } from './world-biology.js';
 
@@ -55,19 +56,20 @@ export function allocateWaterSources(world: World): void {
 
 export function initializeDrinking(world: World): void {
   const cfg = world.drinking, inventory = world.physicalInventory;
-  if (!cfg || !inventory || !world.biology || !world.waterSources) throw new Error('Drinking bootstrap missing');
+  if ((!cfg && !world.feeding) || !inventory || !world.biology || (cfg && !world.waterSources)) throw new Error('Consumption bootstrap missing');
   const authority = PhysicalConsumption.initialize(inventory,
-    world.waterSources.map(s => resourceOwnerId('deposit', s.id)),
+    (world.waterSources ?? []).map(s => resourceOwnerId('deposit', s.id)),
     world.agents.map(a => ({ agentId: a.id, physiology: world.biology!.initial,
-      config: { capacityKg: cfg.bodyCapacityKg, thirstReliefPerKg: cfg.thirstReliefPerKg } })), turnoverRegistration(world));
+      config: { capacityKg: cfg?.bodyCapacityKg ?? 0, thirstReliefPerKg: cfg?.thirstReliefPerKg ?? 0 } })), turnoverRegistration(world), nutritionRegistration(world));
   Object.defineProperty(world, 'consumption', { value: authority, enumerable: true });
-  for (const source of world.waterSources) {
+  for (const source of world.waterSources ?? []) {
     Object.defineProperty(source, 'availableKg', { get: () =>
       inventory.forOwner(resourceOwnerId('deposit', source.id))
         .filter(s => s.materialId === 'water' && s.phase === 'liquid')
         .reduce((n,s) => n+s.massKg, 0), enumerable: true, configurable: false });
     Object.freeze(source);
   }
+  bindFoodSources(world);
   for (const agent of world.agents) {
     // No independent writable biology was initialized for these agents.
     const id = agent.id;

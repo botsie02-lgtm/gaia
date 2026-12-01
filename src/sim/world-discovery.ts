@@ -34,6 +34,7 @@ export function selectSurvey(agent: Agent,input: MotivationInput,goal: Goal|null
     e.decision?.action.kind!=='move'||decision.action.kind!=='move'||
     input.own.resting||input.own.energy<=12||input.observation.range===0) return null;
   if(goal==='obtain-water'&&input.drinking&&input.drinking.freeCapacityKg<input.drinking.doseKg) return null;
+  if(goal==='obtain-food'&&input.feeding&&input.feeding.freeCapacityKg<input.feeding.doseKg)return null;
   if(!agent.discoveryState) throw new Error('Missing individual discovery state');
   const plan=planDiscovery(input.observation,input.memory,agent.discoveryState);
   if(plan.decision?.action.kind!=='move') return null;

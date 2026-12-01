@@ -1,7 +1,7 @@
 /** World-owned outcome adapter; physiological rules remain in biology. */
 import type { Agent, World } from './model.js';
 import type { AgentAction } from './agents/index.js';
-import type { DrinkingReceipt, WaterTurnoverReceipt } from './biology/consumption/index.js';
+import type { DrinkingReceipt, FeedingReceipt, WaterTurnoverReceipt } from './biology/consumption/index.js';
 import { advanceBiology, createBiologicalState, createBiologyConfig } from './biology/index.js';
 import type { BiologicalState, BiologyConfig, ActivityOutcome } from './biology/index.js';
 
@@ -18,6 +18,7 @@ export interface ResolvedAction {
   readonly status: 'succeeded' | 'failed';
   readonly reason?: string;
   readonly drinking?: DrinkingReceipt;
+  readonly feeding?: FeedingReceipt;
   readonly waterTurnover?: WaterTurnoverReceipt;
 }
 export interface WorldBiologyOptions {
@@ -57,7 +58,7 @@ export function activityFor(outcome: ResolvedAction, config: WorldBiologyConfig)
     case 'move': case 'harvest': case 'deliver':
       return { kind: 'exertion', status: 'succeeded', intensity: config.exertion[outcome.kind] };
     case 'rest': return { kind: 'rest', status: 'succeeded' };
-    case 'drink': case 'idle': return { kind: 'idle', status: 'succeeded' };
+    case 'feed': case 'drink': case 'idle': return { kind: 'idle', status: 'succeeded' };
     case 'rejected': return { kind: 'idle', status: 'failed' };
   }
 }
