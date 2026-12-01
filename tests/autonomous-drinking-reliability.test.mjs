@@ -60,3 +60,19 @@ test('disabled audit remains independent and drinking observer rejects truncated
  w.agents=w.agents.slice(0,3);
  assert.throws(()=>auditDrinkingWorld(w,1),/complete drinking-enabled/);
 });
+
+test('two differently heated sources, zero-relief commits and exact saturation stay physically accounted',()=>{
+ const w=createWorld(42,{agentMode:'motivated',resourceMode:'physical',biology:thirsty,tickDurationSeconds:60,perceptionRange:2,
+  drinking:{...dose([{...near,massKg:.5,temperatureC:12},{x:26,y:17,massKg:.5,temperatureC:42}],.5),thirstReliefPerKg:0},eventCapacity:256});
+ const [a,b]=w.agents;
+ for(const [j,x] of [a,b].entries())Object.assign(x,{x:w.waterSources[j].x,y:w.waterSources[j].y,energy:100,resting:false});
+ for(const x of w.agents.slice(2)){x.energy=0;x.resting=true;}
+ const r=auditDrinkingWorld(w,1).report;
+ assert.equal(r.commits,2);assert.equal(r.zeroReliefDrinks,2);assert.equal(r.relief,0);
+ assert.equal(r.final.sourceWaterKg,0);assert.equal(r.final.retainedWaterKg,1);
+ assert.equal(r.saturatedAgents,2);assert.ok(r.sources.every(s=>s.firstExhaustedTick===1));
+ for(const [j,x] of [a,b].entries()){
+  assert.equal(x.lastOutcome.drinking.thirstRelief,0);
+  assert.equal(w.physicalInventory.forOwner('body-water:'+x.id)[0].temperatureC,[12,42][j]);
+ }
+});

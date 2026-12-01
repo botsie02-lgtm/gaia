@@ -87,6 +87,9 @@ export function auditDrinkingWorld(w:World,ticks:number) {
   let state=captureConsumption(inv,cons);
   check(state.consumption.bodies.length===ids.length&&state.consumption.bodies.every((b,i)=>b.agentId===ids[i]&&b.lastSequence===0),'initial body registry/cursor');
   const initial=inspectConsumptionBoundary(state,drinkingOwnerRegistry(w));
+  check(initial.retainedWaterKg===0&&initial.sourceWaterKg===cfg.sources.reduce((n,s)=>n+s.massKg,0)&&initial.massByMaterialKg.water===initial.sourceWaterKg,'initial water bootstrap mismatch');
+  for(const s of sources)check(s.availableKg===kg(state.inventory.samples,'deposit:'+s.id),'initial source projection mismatch');
+  for(const b of state.consumption.bodies)if(b.config.capacityKg<cfg.doseKg)trackers.get(b.agentId)!.firstSaturationTick=0;
   let final=initial,maxEnergyErrorJ=0,maxStepEnergyErrorJ=0,peakSamples=initial.samples;
   const desired=goals(),selected={...goals(),none:0},requested=actions(),actual=actions(),rejections:Record<string,number>={};
   let voluntaryRest=0,mandatoryRest=0,harvested=0,delivered=0,lastDeliveryTick:null|number=null,
@@ -131,7 +134,8 @@ export function auditDrinkingWorld(w:World,ticks:number) {
       const o=a.lastOutcome!,m=a.motivation!,ob=a.observation!,d=a.decision!.action;
       check(o.tick===tick&&o.agentId===a.id&&ob.tick===tick&&ob.observer.id===a.id&&
         ob.observer.x===p.x&&ob.observer.y===p.y&&a.goalState?.lastTick===tick&&a.goalState.goal===m.selectedGoal,'stale/incorrect individual evidence');
-      check(o.requested===d.kind&&(o.status==='failed')===(o.kind==='rejected'),'receipt/request mismatch');
+      check(o.requested===d.kind&&(o.status==='failed')===(o.kind==='rejected')&&
+        (o.kind===d.kind||o.kind==='rejected'||(o.kind==='rest'&&o.reason==='mandatory-rest')),'receipt/request mismatch');
       count(desired,m.desiredGoal);count(selected,m.selectedGoal??'none');count(requested,d.kind);count(actual,o.kind);
       if(m.desiredGoal==='obtain-water')t.desiredWaterTicks++;
       if(m.selectedGoal==='obtain-water')t.selectedWaterTicks++;
@@ -150,7 +154,7 @@ export function auditDrinkingWorld(w:World,ticks:number) {
       }
       if(water.targetId!==null) {
         const v=visible.find(v=>v.id===water.targetId);
-        const remembered=a.memory.snapshot().entries.find(e=>e.status!=='absent'&&e.value.kind==='water-source'&&e.value.id===water.targetId&&e.value.availableKg>=cfg.doseKg);
+        const remembered=a.memory.snapshot().entries.find(e=>e.status!=='absent'&&e.value.kind==='water-source'&&e.value.id===water.targetId&&e.value.availableKg>=cfg.doseKg&&!visibleTiles.has(e.value.x+':'+e.value.y));
         check(v?v.availableKg>=cfg.doseKg:remembered&&water.opportunity==='remembered','water target lacks local dose-sized evidence');
       }
       if(pending.has(a.id)) {nextTickAfterDrink++;if(m.selectedGoal!=='obtain-water')afterReliefReconsiderations++;}
