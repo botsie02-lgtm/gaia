@@ -93,3 +93,22 @@ metabolism, evaporation, replenishment, food, heat exchange with body,
 condition healing or death. A full reservoir blocks further drinking even
 if thirst increases. No guarantee of discovery with constrained memory.
 Neither biological coefficients nor water doses are real physiology.
+
+## Integration review correction (PR #29)
+
+The initial replay fixture counted the entire World's drinking events after
+a live tick. It now keeps the population active and independently checks
+the original agent and the other source-tile occupant: one sequence-1
+commit each, distinct reservoir owners, .5 kg retained each, no replay
+relief/transfer for the original agent. Direct attempts use QA's unchanged
+auditDrinkingBoundary, including invalid proximity/source, injected
+transaction failure, duplicate and full reservoir. The autonomous fixture
+checks every individual's state, cursor, event, body mass and receipt
+movements at every completed tick, plus source depletion and QA's live
+owner/index/mass/energy inspection. It records the first goal reconsideration
+tick, not just the first drink. QA's original motivated audit is explicitly
+drinking-disabled (omitted/false), with a fail-closed guard for drink requests
+or outcomes; its original no-relief, no-target and action-count assertions
+and report schema are unchanged. Drinking-enabled worlds require a separate
+observer that accounts for committed relief before elapsed time. The
+standalone consumption audit and all seven QA tests are unchanged.

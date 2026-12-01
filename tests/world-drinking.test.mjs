@@ -8,6 +8,8 @@ import { sensibleEnergyJ } from '../.sim-test/thermal/index.js';
 import { observeAgent } from '../.sim-test/perception/index.js';
 import { AgentMemory } from '../.sim-test/memory/index.js';
 import { decideMotivatedAgent } from '../.sim-test/agents/motivations/index.js';
+import { captureConsumption, inspectConsumptionBoundary, auditDrinkingBoundary } from '../.sim-test/diagnostics/consumption-audit.js';
+import { runMotivatedAudit } from '../.sim-test/diagnostics/motivated-audit.js';
 const source={x:27,y:16,massKg:20,temperatureC:20};
 const drinking={sources:[source],doseKg:.5,bodyCapacityKg:1,thirstReliefPerKg:1.6};
 const options={agentMode:'motivated',resourceMode:'physical',biology:{initial:{hunger:0,thirst:.95,fatigue:0,condition:1}},
@@ -22,6 +24,79 @@ const totals=w=>{
  for(const s of samples)mass[s.materialId]=(mass[s.materialId]??0)+s.massKg;
  return {mass,energy:samples.reduce((n,s)=>n+sensibleEnergyJ(s),0)};
 };
+// Explicit live owner registry, independent of sample ownership claims.
+const registry=w=>({owners:[
+ {ownerId:'hub:'+w.hub.id,role:'other'},
+ ...w.deposits.map(d=>({ownerId:'deposit:'+d.id,role:'other'})),
+ ...w.structures.map(s=>({ownerId:'structure:'+s.id,role:'other'})),
+ ...w.agents.map(a=>({ownerId:'agent:'+a.id,role:'other'})),
+ ...w.waterSources.map(s=>({ownerId:'deposit:'+s.id,role:'source'})),
+ ...w.agents.map(a=>({ownerId:'body-water:'+a.id,role:'body-water'})),
+]});
+const capture=w=>captureConsumption(w.physicalInventory,w.consumption);
+const ownerMass=(state,owner)=>state.inventory.samples.filter(s=>s.ownerId===owner&&s.materialId==='water').reduce((n,s)=>n+s.massKg,0);
+function checkCompletedTick(w,before){
+ const after=capture(w), reports=inspectConsumptionBoundary(after,registry(w));
+ const events=w.history.query({kind:'biology.drunk',fromTick:w.tick,toTick:w.tick});
+ const receipts=[];
+ for(const a of w.agents){
+  const old=before.consumption.bodies.find(b=>b.agentId===a.id), now=body(w,a), o=a.lastOutcome;
+  assert.equal(o.tick,w.tick);assert.equal(o.agentId,a.id);
+  assert.equal(o.requested,a.decision.action.kind);
+  const related=events.filter(e=>e.actorId===a.id);
+  let expected=old.physiology, kg=0;
+  if(o.kind==='drink'){
+   const r=o.drinking;assert.ok(r);assert.equal(o.status,'succeeded');
+   assert.equal(a.decision.action.kind,'drink');
+   assert.equal(r.agentId,a.id);assert.equal(r.sequence,old.lastSequence+1);
+   assert.equal(r.sequence,a.decision.action.sequence);
+   assert.equal(r.sourceOwnerId,'deposit:'+a.decision.action.targetId);
+   assert.equal(r.reservoirOwnerId,old.reservoirOwnerId);
+   assert.equal(r.massKg,w.drinking.doseKg);kg=r.massKg;
+   const mapped=Math.min(1,kg*old.config.thirstReliefPerKg);
+   expected={...expected,thirst:Math.max(0,expected.thirst-mapped)};
+   assert.equal(r.mappedRelief,mapped);
+   assert.equal(r.thirstRelief,old.physiology.thirst-expected.thirst);
+   assert.deepEqual(r.physiology,expected);
+   assert.equal(related.length,1);
+   assert.equal(related[0].targetId,a.decision.action.targetId);
+   assert.equal(related[0].details.sequence,r.sequence);
+   assert.equal(related[0].details.massKg,kg);
+   assert.equal(related[0].details.inventoryRevision,r.inventoryRevision);
+   assert.equal(related[0].details.sourceOwnerId,r.sourceOwnerId);
+   assert.equal(related[0].details.reservoirOwnerId,r.reservoirOwnerId);
+   assert.equal(related[0].details.thirstRelief,r.thirstRelief);
+   assert.deepEqual(related[0].details.movements,r.movements);
+   assert.equal(r.movements.reduce((n,m)=>n+m.massKg,0),kg);
+   for(const m of r.movements){
+    const original=before.inventory.samples.find(s=>s.sampleId===m.sourceSampleId);
+    const transferred=after.inventory.samples.find(s=>s.sampleId===m.transferredSampleId);
+    assert.equal(original.ownerId,r.sourceOwnerId);
+    assert.equal(transferred.ownerId,r.reservoirOwnerId);
+    assert.equal(transferred.materialId,'water');assert.equal(transferred.phase,'liquid');
+    assert.equal(transferred.temperatureC,original.temperatureC);assert.equal(transferred.massKg,m.massKg);
+   }
+   assert.equal(now.lastSequence,old.lastSequence+1);receipts.push(r);
+  }else{
+   assert.equal(o.drinking,undefined);assert.equal(related.length,0);
+   assert.equal(now.lastSequence,old.lastSequence);
+  }
+  assert.equal(ownerMass(after,old.reservoirOwnerId)-ownerMass(before,old.reservoirOwnerId),kg);
+  const activity=['move','harvest','deliver'].includes(o.kind)?
+   {kind:'exertion',status:'succeeded',intensity:w.biology.exertion[o.kind]}:
+   o.kind==='rest'?{kind:'rest',status:'succeeded'}:{kind:'idle',status:o.status};
+  assert.deepEqual(a.biology,advanceBiology(expected,w.tickDurationSeconds,activity,w.biology.config));
+  assert.equal(a.biology,now.physiology);
+ }
+ assert.equal(events.length,receipts.length);
+ assert.equal(new Set(receipts.map(r=>r.inventoryRevision)).size,receipts.length);
+ for(const s of w.waterSources){
+  const owner='deposit:'+s.id;
+  assert.equal(ownerMass(before,owner)-ownerMass(after,owner),
+   receipts.filter(r=>r.sourceOwnerId===owner).reduce((n,r)=>n+r.massKg,0));
+ }
+ return {after,reports,receipts};
+}
 test('drinking is explicit, validated and has one physiology authority',()=>{
  assert.throws(()=>create({resourceMode:'legacy'}));assert.throws(()=>create({biology:false}));
  assert.throws(()=>create({agentMode:'knowledge'}));
@@ -38,10 +113,15 @@ test('drinking is explicit, validated and has one physiology authority',()=>{
 });
 test('autonomous discovery, approach, physical drink, and reconsideration reproduce with conservation',()=>{
  const a=create({thermal:true}),b=create({thermal:true});const first=a.agents[0], initial=totals(a);
- const trace=[];let saw=false,drank=false,reconsidered=false,maxError=0;
+ const trace=[];let saw=false,drank=false,reconsidered=false,maxError=0,commits=0;
+ const initialAudit=inspectConsumptionBoundary(capture(a),registry(a));
  assert.equal(observeAgent(a,first.id,{range:2}).waterSources.length,0);
  for(let tick=1;tick<=40;tick++){
-  const pre=first.biology, p={x:first.x,y:first.y};stepWorld(a);stepWorld(b);
+  const pre=first.biology, p={x:first.x,y:first.y}, before=capture(a), wasReconsidered=reconsidered;
+  stepWorld(a);stepWorld(b);
+  const checked=checkCompletedTick(a,before);commits+=checked.receipts.length;
+  assert.deepEqual(checked.reports.massByMaterialKg,initialAudit.massByMaterialKg);
+  assert.ok(Math.abs(checked.reports.sensibleEnergyJ-initialAudit.sensibleEnergyJ)/initialAudit.sensibleEnergyJ<1e-12);
   const o=first.lastOutcome, m=first.motivation;
   if(first.observation.waterSources.length)saw=true;
   if(o.kind==='drink'&&!drank){
@@ -49,15 +129,20 @@ test('autonomous discovery, approach, physical drink, and reconsideration reprod
    assert.deepEqual(first.biology,advanceBiology(o.drinking.physiology,60,{kind:'idle',status:'succeeded'},a.biology.config));
    assert.ok(first.biology.thirst<pre.thirst);drank=true;
   }else if(drank&&m.selectedGoal!=='obtain-water')reconsidered=true;
-  if(!reconsidered||trace.length<4)trace.push({tick,from:p,to:{x:first.x,y:first.y},visible:first.observation.waterSources.map(s=>s.id),
-   selected:m.selectedGoal,intention:first.decision.intention,outcome:o.kind,thirstBefore:pre.thirst,thirstAfter:first.biology.thirst,
+  if(!wasReconsidered)trace.push({tick,from:p,to:{x:first.x,y:first.y},visible:first.observation.waterSources.map(s=>s.id),
+   desired:m.desiredGoal,selected:m.selectedGoal,opportunity:m.evaluations[0].opportunity,
+   intention:first.decision.intention,outcome:o.kind,thirstBefore:pre.thirst,
+   thirstAfterRelief:o.drinking?.physiology.thirst??null,actualRelief:o.drinking?.thirstRelief??0,
+   committedKg:o.drinking?.massKg??0,thirstAfter:first.biology.thirst,
    sourceKg:a.waterSources[0].availableKg,bodyKg:a.consumption.reservoirMassKg(first.id),sequence:body(a,first).lastSequence});
   const t=totals(a);assert.deepEqual(t.mass,initial.mass);maxError=Math.max(maxError,Math.abs(t.energy-initial.energy));
   assert.ok(maxError/initial.energy<1e-12);
   assert.equal(a.waterSources[0].availableKg+a.agents.reduce((n,x)=>n+a.consumption.reservoirMassKg(x.id),0),20);
  }
  assert.ok(saw&&drank&&reconsidered,JSON.stringify(trace));assert.equal(snapshot(a),snapshot(b));
- console.log('GAIA_AUTONOMOUS_DRINK '+JSON.stringify({trace,initialMass:initial.mass,finalMass:totals(a).mass,maxErrorJ:maxError,
+ assert.equal(commits,a.agents.reduce((n,x)=>n+body(a,x).lastSequence,0));
+ assert.equal(commits,a.history.query({kind:'biology.drunk'}).length);
+ console.log('GAIA_AUTONOMOUS_DRINK '+JSON.stringify({agentId:first.id,trace,commits,initialMass:initial.mass,finalMass:totals(a).mass,maxErrorJ:maxError,
   finalSourceKg:a.waterSources[0].availableKg,retainedKg:a.agents.reduce((n,x)=>n+a.consumption.reservoirMassKg(x.id),0)}));
 });
 test('hidden source coordinates and masses are not available to arbitration',()=>{
@@ -103,19 +188,58 @@ test('stable contention, exhausted evidence and no failed relief',()=>{
 });
 test('full reservoir, invalid proximity, source permission, rollback and replay do not grant relief',()=>{
  const w=create({drinking:{...drinking,bodyCapacityKg:.5}}),a=w.agents[0],s=w.waterSources[0];
- const before=w.consumption.snapshot(),inv=w.physicalInventory,initial=inv.snapshot();
- assert.equal(executeAgentAction(w,a,request(w,a)).kind,'rejected');
- place(a,s);assert.equal(executeAgentAction(w,a,{...request(w,a),targetId:w.hub.id}).kind,'rejected');
+ const inv=w.physicalInventory,initial=capture(w);
+ // Use QA's original independent boundary auditor for every direct attempt.
+ const attempt=(action,success=false)=>{
+  const before=capture(w), events=w.history.query({kind:'biology.drunk'}).length;
+  const r=executeAgentAction(w,a,action);
+  const after=capture(w);
+  assert.equal(r.kind,success?'drink':'rejected');
+  const result=auditDrinkingBoundary(before,after,registry(w),{
+   kind:'drink',materialId:'water',phase:'liquid',agentId:a.id,sequence:action.sequence,
+   sourceOwnerId:'deposit:'+action.targetId,massKg:w.drinking.doseKg,
+   expectedInventoryRevision:before.inventory.revision,
+  },r.drinking??null);
+  assert.equal(result.status,success?'succeeded':'rejected');
+  assert.equal(w.history.query({kind:'biology.drunk'}).length-events,success?1:0);
+  return r;
+ };
+ attempt(request(w,a));
+ place(a,s);attempt({...request(w,a),targetId:w.hub.id});
  const transact=inv.transact;inv.transact=()=>{throw new RangeError('injected');};
- try{assert.equal(executeAgentAction(w,a,request(w,a)).kind,'rejected');}finally{inv.transact=transact;}
- assert.deepEqual(w.consumption.snapshot(),before);assert.deepEqual(inv.snapshot(),initial);
- const q=request(w,a);const success=executeAgentAction(w,a,q);assert.equal(success.kind,'drink');
- close(success.drinking.thirstRelief,.8);const committed=w.consumption.snapshot(),inventory=inv.snapshot();
- assert.equal(executeAgentAction(w,a,q).kind,'rejected');assert.equal(executeAgentAction(w,a,request(w,a)).kind,'rejected');
- assert.deepEqual(w.consumption.snapshot(),committed);assert.deepEqual(inv.snapshot(),inventory);
- const restoredInv=PhysicalInventory.restore(inventory), restored=PhysicalConsumption.restore(restoredInv,committed);
+ try{attempt(request(w,a));}finally{inv.transact=transact;}
+ assert.deepEqual(capture(w),initial);
+ const q=request(w,a),success=attempt(q,true);
+ close(success.drinking.thirstRelief,.8);
+ const committed=capture(w);
+ attempt(q);attempt(request(w,a));
+ assert.deepEqual(capture(w),committed);
+ const restoredInv=PhysicalInventory.restore(committed.inventory),
+  restored=PhysicalConsumption.restore(restoredInv,committed.consumption);
  assert.throws(()=>restored.drink({kind:'drink',materialId:'water',phase:'liquid',agentId:a.id,
    sourceOwnerId:success.drinking.sourceOwnerId,expectedInventoryRevision:restoredInv.revision,sequence:1,massKg:.5}));
- stepWorld(w);assert.equal(a.motivation.evaluations[0].feasibility,'blocked');
- assert.equal(w.history.query({kind:'biology.drunk'}).length,1);
+ // Keep the other agents live: the source tile has another initially thirsty occupant.
+ const other=w.agents.filter(b=>b.id!==a.id&&b.x===s.x&&b.y===s.y);
+ assert.equal(other.length,1);
+ assert.equal(body(w,other[0]).lastSequence,0);
+ stepWorld(w);
+ const checked=checkCompletedTick(w,committed);
+ assert.equal(a.motivation.evaluations[0].feasibility,'blocked');
+ assert.notEqual(a.lastOutcome.kind,'drink');
+ assert.equal(body(w,a).lastSequence,1);
+ assert.equal(w.consumption.reservoirMassKg(a.id),.5);
+ assert.deepEqual(checked.receipts.map(r=>r.agentId),other.map(b=>b.id));
+ const events=w.history.query({kind:'biology.drunk'});
+ assert.deepEqual(events.map(e=>[e.tick,e.actorId,e.details.sequence,e.details.massKg]),
+  [[0,a.id,1,.5],[1,other[0].id,1,.5]]);
+ assert.equal(s.availableKg,19);
+ assert.equal(w.consumption.reservoirMassKg(other[0].id),.5);
+ console.log('GAIA_DRINK_REPLAY_ATTRIBUTION '+JSON.stringify({events:events.map(e=>({tick:e.tick,agentId:e.actorId,sequence:e.details.sequence,massKg:e.details.massKg,relief:e.details.thirstRelief,sourceOwnerId:e.details.sourceOwnerId,reservoirOwnerId:e.details.reservoirOwnerId})),
+  originalThirstBeforeTick:committed.consumption.bodies.find(b=>b.agentId===a.id).physiology.thirst,
+  originalThirstAfterTick:a.biology.thirst,otherThirstAfterTick:other[0].biology.thirst,sourceKg:s.availableKg}));
+});
+test('QA motivated audit explicitly excludes drinking-enabled scenarios',()=>{
+ const config={seed:42,ticks:10,agentCount:2,resourceMode:'physical'};
+ assert.deepEqual(runMotivatedAudit(config),runMotivatedAudit({...config,drinking:false}));
+ assert.throws(()=>runMotivatedAudit({...config,drinking}),/drinking-disabled/);
 });
