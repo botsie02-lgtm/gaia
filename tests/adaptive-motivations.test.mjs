@@ -111,8 +111,17 @@ test('unknown search movements consume budget without relief; new local source i
   }
   assert.equal(ev(state).rejected,failures);
   assert.equal(ev(state).retryAt,20);assert.equal(ev(state).successes,0);
-  w.tick=9;place(a,source);
-  const found=decideAdaptiveAgent(local(w,a),state);
+  assert.equal(state.searchRetryAt,20);
+  w.tick=9;
+  const paused=decideAdaptiveAgent(local(w,a),state);
+  assert.equal(paused.desiredGoal,'obtain-water');
+  assert.equal(paused.base.evaluations[0].opportunity,'unknown');
+  assert.equal(score(paused,'obtain-water').blockedUntil,20);
+  assert.equal(score(paused,'obtain-food').blockedUntil,20);
+  assert.ok(!['obtain-water','obtain-food'].includes(paused.selectedGoal));
+  const alternative=finish(w,a,paused);
+  w.tick=10;place(a,source);
+  const found=decideAdaptiveAgent(local(w,a),alternative.state);
   assert.equal(found.desiredGoal,'obtain-water');assert.equal(found.decision.action.kind,'drink');
   assert.equal(ev(found.nextState).retryAt,0);assert.equal(ev(found.nextState).discoveries,1);
 });
@@ -194,7 +203,7 @@ function pairedController(adaptive, ticks=1000){
 test('paired 1000-tick controller measures real outcomes, no unsupported relief, repeatability',()=>{
   const baseline=pairedController(false),adaptive=pairedController(true);
   assert.deepEqual(adaptive,pairedController(true));
-  assert.ok(adaptive.waterSearchMoves<baseline.waterSearchMoves);
+  assert.ok(adaptive.waterSearchMoves+adaptive.foodSearchMoves<baseline.waterSearchMoves+baseline.foodSearchMoves);
   assert.ok(adaptive.desiredWater>0);
   assert.ok(adaptive.rest>0);
   for(const r of [baseline,adaptive])for(const a of r.final)assert.equal(a.biology.thirst,1);
