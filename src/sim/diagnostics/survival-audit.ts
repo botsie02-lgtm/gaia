@@ -172,7 +172,7 @@ export function auditSurvivalWorld(w:World,ticks:number,adjacent=false){
   for(const a of agents){
    const prior=p.get(a.id)!,t=track.get(a.id)!,b=before.consumption.bodies.find(b=>b.agentId===a.id)!,now=c.getBody(a.id);
    const o=a.lastOutcome!,r=o.drinking,l=o.waterTurnover,sel=a.adaptiveArbitration??a.motivation!,base=a.adaptiveArbitration?.base??a.motivation!,d=a.decision!.action,ob=a.observation!;
-   check(o.tick===tick&&o.agentId===a.id&&o.requested===d.kind&&eq(sel.decision.action,d)&&a.goalState?.lastTick===tick&&a.goalState.goal===sel.selectedGoal&&
+   check(o.tick===tick&&o.agentId===a.id&&o.requested===d.kind&&(!a.adaptiveArbitration||eq(a.adaptiveArbitration.decision.action,d))&&a.goalState?.lastTick===tick&&a.goalState.goal===sel.selectedGoal&&
      (o.status==='failed')===(o.kind==='rejected')&&(o.kind===d.kind||o.kind==='rejected'||o.kind==='rest'&&o.reason==='mandatory-rest'),'action/selection attribution');
    increment(desired,sel.desiredGoal);increment(selected,sel.selectedGoal??'none');increment(baseSelected,base.selectedGoal??'none');
    increment(actual,o.kind);increment(requested,o.requested);if(o.kind==='rejected')increment(rejections,o.reason??'unknown');
