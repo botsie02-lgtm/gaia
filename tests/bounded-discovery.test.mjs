@@ -55,7 +55,7 @@ test('safe search never traverses unseen terrain or current water, even with sta
  const zero=fixture(0),z=zero.sample();
  assert.equal(planDiscovery(z.o,z.m,z.state).decision,null);
 });
-test('hidden source changes and unrelated cargo or hub labels cannot affect a survey decision',()=>{
+test('hidden terrain and unrelated cargo or hub labels cannot affect a survey decision',()=>{
  const a=fixture(),b=fixture();
  b.a.cargo.wood=3;b.w.hub.x=50;b.w.hub.y=32;
  // Different hidden terrain and ordinary deposits, not visible at either origin.
@@ -78,4 +78,23 @@ test('observed source exhaustion supersedes remembered positive quantity; discov
  const state=observeDiscovery(p.state,exhausted);
  const plan=planDiscovery(exhausted,next,state);
  assert.ok(!plan.decision||plan.decision.action.kind==='move');
+});
+
+test('unseen water locations and quantities do not change local survey, while actual sight retires a waypoint',()=>{
+ const f=fixture(),p=f.sample();
+ const hiddenA={...f.w,waterSources:[{id:999,kind:'water-source',x:0,y:0,availableKg:1}]};
+ const hiddenB={...f.w,waterSources:[{id:999,kind:'water-source',x:50,y:30,availableKg:50}]};
+ const oa=observeAgent(hiddenA,f.a.id,{range:2}),ob=observeAgent(hiddenB,f.a.id,{range:2});
+ assert.deepEqual(oa,ob);
+ assert.deepEqual(planDiscovery(oa,p.m,p.state),planDiscovery(ob,p.m,p.state));
+ const plan=planDiscovery(p.o,p.m,p.state);
+ f.setState(plan.nextState);
+ // Fixture movement, not a policy claim of traversability. The target is
+ // geometrical and must be retired from actual observed tiles.
+ const target=plan.nextState.target;
+ Object.assign(f.a,{x:Math.round((target%8)*(f.g.width-1)/7),
+   y:Math.round(Math.floor(target/8)*(f.g.height-1)/7)});
+ const q=f.sample();
+ assert.equal(q.state.target,null);
+ assert.ok(q.o.terrain.some(t=>t.x===f.a.x&&t.y===f.a.y));
 });

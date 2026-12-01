@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld, executeAgentAction, CARGO_LIMIT } from '../.sim-test/world.js';
+import { createWorld, stepWorld, executeAgentAction, CARGO_LIMIT, nextStep } from '../.sim-test/world.js';
 import { completeAgentTick } from '../.sim-test/world-biology.js';
 import { individualDrinking } from '../.sim-test/world-drinking.js';
 import { observeAgent } from '../.sim-test/perception/index.js';
@@ -11,7 +11,7 @@ import { extendedScenarios, shortScenarios, distant, dose, thirsty } from '../sc
 const key=p=>p.x+':'+p.y;
 const neighbors=p=>[{x:p.x+1,y:p.y},{x:p.x-1,y:p.y},{x:p.x,y:p.y+1},{x:p.x,y:p.y-1}];
 export const scenarios=()=>[...extendedScenarios().filter(([l])=>l.includes('finite')),shortScenarios().find(([l])=>l==='distant')];
-export function tracker(a){return {id:a.id,seen:new Set(),visited:new Set([key(a)]),search:0,repeated:0,noNovel:0,forgottenEdges:0,unseenEdges:0,loaded:0,homeward:0,disconnected:0,first:null,firstSight:null,firstDrink:null,drinks:0,delivery:0,full:0,maxFull:0,fullRun:0,peak:0,pressureSum:0,pressureTicks:0,trace:[]};}
+export function tracker(a){return {id:a.id,seen:new Set(),visited:new Set([key(a)]),search:0,repeated:0,noNovel:0,forgottenEdges:0,unseenEdges:0,loaded:0,homeward:0,disconnected:0,first:null,firstSight:null,firstDrink:null,drinks:0,delivery:0,full:0,maxFull:0,fullRun:0,peak:0,memorySum:0,pressureSum:0,pressureTicks:0,trace:[]};}
 export function record(t,a,w,prior){
  const o=a.observation,m=a.memory.snapshot(),out=a.lastOutcome;
  const known=new Map(m.entries.filter(e=>e.value.kind==='terrain'&&e.status!=='absent').map(e=>[key(e.value),e.value.terrain]));
@@ -26,7 +26,7 @@ export function record(t,a,w,prior){
  if(out.kind==='deliver')t.delivery+=prior;
  const cargo=a.cargo.wood+a.cargo.stone;
  t.fullRun=cargo===3?t.fullRun+1:0;t.full+=Number(cargo===3);t.maxFull=Math.max(t.maxFull,t.fullRun);
- t.peak=Math.max(t.peak,m.entries.length);
+ t.peak=Math.max(t.peak,m.entries.length);t.memorySum+=m.entries.length;
  if(out.kind==='move'&&a.motivation.selectedGoal==='obtain-water'&&a.motivation.evaluations.find(e=>e.goal==='obtain-water').feasibility==='search-only'){
   t.search++;t.repeated+=Number(t.visited.has(key(a)));t.noNovel+=Number(novel===0);
   const hub=o.hub??m.entries.find(e=>e.status!=='absent'&&e.value.kind==='hub')?.value;
@@ -43,7 +43,7 @@ export function summary(label,w,ts){
  const sum=k=>ts.reduce((n,t)=>n+t[k],0);
  return {label,discovered:ts.filter(t=>t.first!==null).length,sighted:ts.filter(t=>t.firstSight!==null).length,drinking:ts.filter(t=>t.drinks>0).length,drinks:sum('drinks'),first:ts.map(t=>t.first),firstSight:ts.map(t=>t.firstSight),firstDrink:ts.map(t=>t.firstDrink),remaining:w.waterSources?.reduce((n,s)=>n+s.availableKg,0)??0,
  search:sum('search'),repeated:sum('repeated'),noNovel:sum('noNovel'),forgottenEdges:sum('forgottenEdges'),unseenEdges:sum('unseenEdges'),loaded:sum('loaded'),homeward:sum('homeward'),disconnected:sum('disconnected'),
- coverage:ts.reduce((n,t)=>n+t.seen.size,0),visited:ts.reduce((n,t)=>n+t.visited.size,0),union:new Set(ts.flatMap(t=>[...t.seen])).size,delivery:sum('delivery'),full:sum('full'),maxFull:Math.max(...ts.map(t=>t.maxFull)),peak:Math.max(...ts.map(t=>t.peak)),meanCondition:w.agents.reduce((n,a)=>n+a.biology.condition,0)/w.agents.length,zeroCondition:w.agents.filter(a=>a.biology.condition===0).length};
+ coverage:ts.reduce((n,t)=>n+t.seen.size,0),visited:ts.reduce((n,t)=>n+t.visited.size,0),union:new Set(ts.flatMap(t=>[...t.seen])).size,delivery:sum('delivery'),full:sum('full'),maxFull:Math.max(...ts.map(t=>t.maxFull)),peak:Math.max(...ts.map(t=>t.peak)),meanMemory:sum('memorySum')/(w.tick*ts.length),meanCondition:w.agents.reduce((n,a)=>n+a.biology.condition,0)/w.agents.length,zeroCondition:w.agents.filter(a=>a.biology.condition===0).length};
 }
 test('unchanged full World reproduces QA drinking failures and local observation evidence',()=>{
  for(const [label,c] of scenarios()){
@@ -106,7 +106,14 @@ function controller(label,c,candidate){
 }
 test('matched partial controllers compare bounded survey and ordinary arbitration using actual actions',()=>{
  const extraBase={ticks:300,perceptionRange:2,memoryCapacity:32,tickDurationSeconds:300,biology:thirsty,thermal:false};
+ // Held-out interior site, defined only in scenario setup. No coordinate
+ // from this fixture is passed to the survey module.
+ const hw=createWorld(99),aim={x:Math.floor(hw.width*.2),y:Math.floor(hw.height*.7)};
+ const land=hw.terrain.flatMap((v,i)=>v==='water'?[]:[{x:i%hw.width,y:Math.floor(i/hw.width)}]);
+ land.sort((a,b)=>Math.abs(a.x-aim.x)+Math.abs(a.y-aim.y)-Math.abs(b.x-aim.x)-Math.abs(b.y-aim.y)||a.y-b.y||a.x-b.x);
+ const interior=land.find(p=>nextStep(hw,hw.hub,p));
  const extra=[
+  ['seed99-interior',{...extraBase,seed:99,drinking:dose([{...interior,massKg:7,temperatureC:20}])}],
   ['seed42-distant',{...extraBase,seed:42,drinking:dose([distant(42,7)])}],
   ['seed2026-distant',{...extraBase,seed:2026,drinking:dose([distant(2026,7)])}],
   ['unavailable',{...extraBase,seed:42,drinking:false}],
@@ -118,6 +125,7 @@ test('matched partial controllers compare bounded survey and ordinary arbitratio
   console.log('GAIA_DISCOVERY_PAIR '+JSON.stringify({before,after}));
   if(label==='unavailable'||label==='below-dose')assert.equal(after.drinks,0);
   if(label==='zero-sight')assert.equal(after.replaced,0);
+  if(label==='seed99-interior')assert.deepEqual(controller(label,c,true),after);
 
  }
 });
