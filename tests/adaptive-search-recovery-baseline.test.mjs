@@ -456,3 +456,38 @@ test('mixed population matched controller deterministic replay and actual finite
  assert.ok(r.feeds>0&&r.drinks>0&&r.blockedFood>0&&r.blockedWater>0&&r.rest>0);
  console.log('GAIA_RECOVERY_MIXED_POPULATION '+JSON.stringify(r));
 });
+
+test('food rejection is source-specific and a different known food route remains feasible',()=>{
+ const f=mixedFixture({biology:{initial:{hunger:.95,thirst:0,fatigue:0,condition:1}},
+  feeding:{...foodConfig,sources:[foodSource,{...foodSource,x:26,y:16}]}});
+ const {w,a}=f,[s,t]=w.foodSources;
+ place(a,s);const p=plan(f);assert.equal(p.decision.action.kind,'feed');assert.equal(p.decision.action.targetId,s.id);
+ // Reject via actual wrong-tile execution, then return to the original tile.
+ place(a,t);assert.equal(finish(f,p).kind,'rejected');place(a,s);
+ const next=plan(f);
+ assert.equal(foodEval(next).targetId,t.id);assert.equal(foodEval(next).feasibility,'requestable');
+ assert.equal(next.selectedGoal,'obtain-food');assert.equal(next.decision.action.kind,'move');
+ assert.equal(finish(f,next).kind,'move');
+ const commit=plan(f);assert.equal(commit.decision.action.kind,'feed');
+ assert.equal(commit.decision.action.targetId,t.id);assert.equal(commit.decision.action.sequence,1);
+ assert.equal(finish(f,commit).kind,'feed');
+ assert.equal(f.state.nutrition.sources.find(v=>v.id===s.id).retryAt,7);
+});
+test('mixed known food opportunity prevents cargo-return boost and mandatory rest still wins',()=>{
+ const w0=createWorld(42),h=w0.hub;
+ const f=mixedFixture({biology:{initial:{hunger:.8,thirst:1,fatigue:0,condition:1}},
+  drinking:dose([distant(42,20)],.5),
+  feeding:{...foodConfig,sources:[{...foodSource,x:h.x,y:h.y}]}});
+ const {w,a}=f,d=w.deposits.find(d=>d.amount>=3);
+ place(a,d);for(let i=0;i<3&&a.cargo.wood+a.cargo.stone<3;i++)
+  assert.equal(executeAgentAction(w,a,{kind:'harvest',targetId:d.id}).kind,'harvest');
+ assert.equal(a.cargo.wood+a.cargo.stone,3);place(a,w.hub);
+ // Mandatory rest gates all movement/consumption despite raw biological urgency.
+ a.energy=12;const forced=plan(f);assert.equal(forced.reason,'mandatory-rest');assert.equal(forced.decision.action.kind,'rest');
+ finish(f,forced);place(a,w.hub);
+ const p=plan(f);assert.equal(foodEval(p).feasibility,'requestable');assert.equal(p.base.evaluations[0].feasibility,'search-only');
+ const gather=p.evaluations.find(e=>e.goal==='gather');
+ assert.equal(p.base.evaluations.find(e=>e.goal==='gather').decision.action.kind,'deliver');
+ assert.notEqual(gather.adjustment,'cargo-return');
+ rawNeeds(p,a.biology,w.biology.config);
+});
