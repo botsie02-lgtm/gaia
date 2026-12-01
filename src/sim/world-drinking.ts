@@ -4,6 +4,7 @@ import type { AgentAction } from './agents/index.js';
 import { PhysicalConsumption } from './biology/consumption/index.js';
 import { resourceOwnerId } from './resource-actions/index.js';
 import { resolved } from './world-biology.js';
+import { turnoverRegistration } from './world-survival.js';
 import type { ResolvedAction } from './world-biology.js';
 
 export interface WaterSourceOptions extends Readonly<Position> {
@@ -58,7 +59,7 @@ export function initializeDrinking(world: World): void {
   const authority = PhysicalConsumption.initialize(inventory,
     world.waterSources.map(s => resourceOwnerId('deposit', s.id)),
     world.agents.map(a => ({ agentId: a.id, physiology: world.biology!.initial,
-      config: { capacityKg: cfg.bodyCapacityKg, thirstReliefPerKg: cfg.thirstReliefPerKg } })));
+      config: { capacityKg: cfg.bodyCapacityKg, thirstReliefPerKg: cfg.thirstReliefPerKg } })), turnoverRegistration(world));
   Object.defineProperty(world, 'consumption', { value: authority, enumerable: true });
   for (const source of world.waterSources) {
     Object.defineProperty(source, 'availableKg', { get: () =>

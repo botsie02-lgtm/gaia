@@ -8,6 +8,8 @@ export interface MotivatedAuditConfig extends Pick<WorldOptions,'biology'|'motiv
   readonly seed:number; readonly ticks:number; readonly agentCount?:number;
   /** This baseline auditor asserts no consumption or relief. */
   readonly drinking?:false;
+  readonly adaptive?:false;
+  readonly waterTurnover?:false;
 }
 const goals=()=>({'obtain-water':0,'obtain-food':0,rest:0,gather:0,explore:0});
 const actions=()=>({move:0,harvest:0,deliver:0,rest:0,idle:0,rejected:0});
@@ -15,6 +17,8 @@ const check=(ok:unknown,message:string)=>{if(!ok)throw new Error('Motivated audi
 export function runMotivatedAudit(input:MotivatedAuditConfig) {
   if(input.drinking!==undefined&&input.drinking!==false)
     throw new RangeError('Motivated audit requires drinking-disabled scenarios');
+  if((input.adaptive!==undefined&&input.adaptive!==false)||(input.waterTurnover!==undefined&&input.waterTurnover!==false))
+    throw new RangeError('Motivated baseline audit excludes adaptive and turnover modes');
   const {seed,ticks,agentCount=AGENT_COUNT,...options}=input;
   if(!Number.isSafeInteger(seed)||!Number.isSafeInteger(ticks)||ticks<0||!Number.isSafeInteger(agentCount)||agentCount<1||agentCount>AGENT_COUNT)throw new RangeError('Invalid audit scenario');
   const world=createWorld(seed,{...options,agentMode:'motivated',biology:options.biology??true,drinking:false,eventCapacity:1});

@@ -24,6 +24,8 @@ import type { BiologicalState } from './biology/index.js';
 import type { WorldBiologyConfig, ResolvedAction } from './world-biology.js';
 import type { PhysicalConsumption } from './biology/consumption/index.js';
 import type { WorldDrinkingOptions } from './world-drinking.js';
+import type { AdaptiveState, AdaptiveFeedback } from './agents/motivations/adaptive.js';
+import type { AdaptiveArbitration, EnhancedTick, WorldTurnoverConfig } from './world-survival.js';
 
 export interface WaterSource extends Readonly<Position> {
   readonly id: number;
@@ -36,6 +38,9 @@ export interface Agent extends Position {
   biology?: BiologicalState;
   /** Sole retained commitment authority; absent outside motivated mode. */
   goalState?: GoalState;
+  adaptiveState?: AdaptiveState;
+  adaptiveArbitration?: AdaptiveArbitration;
+  adaptiveFeedback?: AdaptiveFeedback;
   /** Latest pre-action arbitration evidence, not an additional commitment. */
   motivation?: MotivationEvaluation;
   /** Last completed tick, not an intention or direct executor call. */
@@ -77,6 +82,9 @@ export interface World {
   readonly tickDurationSeconds: number;
   readonly biology?: WorldBiologyConfig;
   readonly drinking?: WorldDrinkingOptions;
+  readonly waterTurnover?: WorldTurnoverConfig;
+  readonly adaptive?: true;
+  readonly enhancedTick?: EnhancedTick;
   readonly waterSources?: readonly WaterSource[];
   readonly consumption?: PhysicalConsumption;
   readonly thermal?: ThermalState;

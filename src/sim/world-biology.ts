@@ -1,9 +1,11 @@
 /** World-owned outcome adapter; physiological rules remain in biology. */
 import type { Agent, World } from './model.js';
 import type { AgentAction } from './agents/index.js';
-import type { DrinkingReceipt } from './biology/consumption/index.js';
+import type { DrinkingReceipt, WaterTurnoverReceipt } from './biology/consumption/index.js';
 import { advanceBiology, createBiologicalState, createBiologyConfig } from './biology/index.js';
 import type { BiologicalState, BiologyConfig, ActivityOutcome } from './biology/index.js';
+
+import { turnoverTick, finishAdaptive } from './world-survival.js';
 
 export type ActionKind = AgentAction['kind'];
 export type ResolvedActionKind = ActionKind | 'rejected';
@@ -16,6 +18,7 @@ export interface ResolvedAction {
   readonly status: 'succeeded' | 'failed';
   readonly reason?: string;
   readonly drinking?: DrinkingReceipt;
+  readonly waterTurnover?: WaterTurnoverReceipt;
 }
 export interface WorldBiologyOptions {
   readonly config?: BiologyConfig;
@@ -64,6 +67,12 @@ export function activityFor(outcome: ResolvedAction, config: WorldBiologyConfig)
 export function completeAgentTick(world: World, agent: Agent, outcome: ResolvedAction): void {
   if (outcome.tick !== world.tick || outcome.agentId !== agent.id ||
       agent.lastOutcome?.tick === world.tick) throw new RangeError('Duplicate or mismatched agent tick outcome');
+  if(world.enhancedTick?.phase==='failed') throw new Error('Partially completed World is halted');
+  if(world.waterTurnover){
+    world.enhancedTick!.phase='turnover';
+    outcome=Object.freeze({...outcome,waterTurnover:turnoverTick(world,agent)});
+  }
+  if(world.enhancedTick) world.enhancedTick.phase='biology';
   if (world.biology) {
     if (!agent.biology) throw new Error('Living agent missing biological state');
     const activity = activityFor(outcome, world.biology);
@@ -73,6 +82,10 @@ export function completeAgentTick(world: World, agent: Agent, outcome: ResolvedA
     } else {
       agent.biology = advanceBiology(agent.biology, world.tickDurationSeconds, activity, world.biology.config);
     }
+  }
+  if(world.adaptive){
+    world.enhancedTick!.phase='feedback';
+    finishAdaptive(agent,outcome);
   }
   agent.lastOutcome = outcome;
 }
