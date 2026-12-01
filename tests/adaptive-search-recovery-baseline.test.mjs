@@ -75,3 +75,149 @@ test('full World pre-change search baseline: original, discovery only, adaptive 
   }
  }
 });
+
+import {executeAgentAction} from '../.sim-test/world.js';
+import {completeAgentTick} from '../.sim-test/world-biology.js';
+import {individualDrinking} from '../.sim-test/world-drinking.js';
+import {observeAgent} from '../.sim-test/perception/index.js';
+import {createDiscoveryState,observeDiscovery,planDiscovery} from '../.sim-test/agents/navigation/discovery.js';
+import {createAdaptiveState,decideAdaptiveAgent,resolveAdaptiveFeedback} from '../.sim-test/agents/motivations/adaptive.js';
+import {createSearchRecoveryState,decideSearchRecovery,resolveSearchRecoveryFeedback,restoreSearchRecoveryState,createRecoveryTuning} from '../.sim-test/agents/motivations/search-recovery.js';
+const inputFor=(w,a)=>{const observation=observeAgent(w,a.id,{range:w.perceptionRange});
+ a.observation=observation;
+ return {observation,memory:a.memory.update(observation),own:{energy:a.energy,resting:a.resting,cargo:{...a.cargo}},
+  biology:a.biology,biologyConfig:w.biology.config,policy:{width:w.width,height:w.height,cargoLimit:3},
+  ...(w.drinking?{drinking:individualDrinking(w,a)}:{})};};
+const project=(a,action,o)=>{
+ if(o.drinking){assert.equal(o.drinking.agentId,a.id);assert.equal(o.drinking.sequence,action.sequence);
+  assert.equal(o.drinking.sourceOwnerId,'deposit:'+action.targetId);}
+ return {agentId:a.id,tick:o.tick,requested:o.requested,actual:o.kind,status:o.status,
+ ...(o.drinking?{drink:{targetId:action.targetId,sequence:o.drinking.sequence,relief:o.drinking.thirstRelief}}:{}),
+ ...(o.kind==='move'?{movedTo:{x:a.x,y:a.y}}:{})};
+};
+const totals=w=>{const t={};for(const s of w.physicalInventory.snapshot().samples)t[s.materialId]=(t[s.materialId]??0)+s.massKg;return t;};
+function controller(c,mode,tuning={},overrides={}){
+ // Same matched partial controller for both arms. Construction, hearth,
+ // thermal and enhanced World scheduling are NOT executed.
+ const w=make(c,{adaptive:false,discovery:false,thermal:false,waterTurnover:false});
+ let states=w.agents.map(a=>mode==='old'?createAdaptiveState(a.id):createSearchRecoveryState(a.id));
+ let ds=w.agents.map(a=>createDiscoveryState(a.id,w));
+ const initial=totals(w),initialWater=initial.water??0;
+ const report=measure(w,c.ticks,()=>{
+  w.tick++;
+  const plans=w.agents.map((a,i)=>{
+   const input=inputFor(w,a);ds[i]=observeDiscovery(ds[i],input.observation);
+   if(mode!=='old'){
+    const r=decideSearchRecovery(input,states[i],ds[i],overrides,tuning);ds[i]=r.discoveryState;return r;
+   }
+   const r=decideAdaptiveAgent(input,states[i],overrides);
+   if(r.nextState.pending.search){
+    const proposal=planDiscovery(input.observation,input.memory,ds[i]);
+    if(proposal.decision){ds[i]=proposal.nextState;return {...r,decision:proposal.decision};}
+   }
+   return r;
+  });
+  for(const [i,a] of w.agents.entries()){
+   const r=plans[i];a.decision=r.decision;
+   const outcome=executeAgentAction(w,a,r.decision.action);
+   completeAgentTick(w,a,outcome);
+   const feedback=project(a,r.decision.action,outcome);
+   states[i]=mode==='old'?resolveAdaptiveFeedback(r.nextState,feedback):
+     resolveSearchRecoveryFeedback(r.nextState,feedback);
+   assert.equal(a.memory.snapshot().entries.length<=w.memoryCapacity,true);
+  }
+  w.deposits=w.deposits.filter(d=>d.amount>0);
+  return plans;
+ });
+ assert.deepEqual(totals(w),initial);
+ if(w.drinking)assert.equal(w.waterSources.reduce((n,s)=>n+s.availableKg,0)+w.agents.reduce((n,a)=>n+w.consumption.reservoirMassKg(a.id),0),initialWater);
+ const progress=mode==='old'?null:states.reduce((p,s)=>({novel:p.novel+s.novelSurveys,
+  approach:p.approach+s.approachingSurveys,repeated:p.repeated+s.repeatedSurveys}),{novel:0,approach:0,repeated:0});
+ return {...report,progress,finalCargo:w.agents.map(a=>a.cargo.wood+a.cargo.stone)};
+}
+test('matched old versus candidate: named, held-out, exhausted and unavailable scenarios',()=>{
+ for(const [label,c] of scenarios()){
+  const old=controller(c,'old'),candidate=controller(c,'candidate');
+  console.log('GAIA_RECOVERY_PAIR '+JSON.stringify({label,seed:c.seed,ticks:c.ticks,old,candidate}));
+  if(label==='demo')assert.equal(candidate.drinkers,14);
+  if(label==='unavailable')assert.equal(candidate.drinks,0);
+  if(label==='exhaustion')assert.ok(candidate.drinks<=2);
+  if(label==='99-interior')assert.deepEqual(candidate,controller(c,'candidate'));
+ }
+});
+test('seed7 distant parameter sensitivity: budget, geographic credit, cargo, commitment and rest cost',()=>{
+ const [label,c]=scenarios().find(([l])=>l==='seed7-finite-distant');
+ for(const [variant,tuning,overrides] of [
+  ['short-budget',{maxSurveyMoves:8,pauseTicks:12},{}],
+  ['no-progress-credit',{progressCredit:false},{}],
+  ['no-cargo-recovery',{cargoRecovery:false},{}],
+  ['no-switch-margin',{}, {switchMargin:0}],
+  ['higher-rest-cost',{}, {restCost:.15}],
+ ]){
+  const r=controller(c,'candidate',tuning,overrides);
+  console.log('GAIA_RECOVERY_SENSITIVITY '+JSON.stringify({label,variant,...r}));
+ }
+});
+function localFixture({range=2,mass=2,capacity=1}={}){
+ const w=make({seed:42,ticks:1,biology:thirsty,perceptionRange:range,memoryCapacity:32,tickDurationSeconds:300,
+  drinking:dose([{x:27,y:16,massKg:mass,temperatureC:20}],capacity)});
+ const a=w.agents[0];return {w,a,state:createSearchRecoveryState(a.id),d:createDiscoveryState(a.id,w)};
+}
+function plan(f,tuning={}){
+ f.w.tick++;const i=inputFor(f.w,f.a);f.d=observeDiscovery(f.d,i.observation);
+ const r=decideSearchRecovery(i,f.state,f.d,{},tuning);f.d=r.discoveryState;return r;
+}
+function finish(f,r){
+ const outcome=executeAgentAction(f.w,f.a,r.decision.action);completeAgentTick(f.w,f.a,outcome);
+ f.state=resolveSearchRecoveryFeedback(r.nextState,project(f.a,r.decision.action,outcome));
+ return outcome;
+}
+test('successful survey is not relief; progress uses subsequent observed evidence and bounded budget',()=>{
+ const f=localFixture();Object.assign(f.a,{x:24,y:16,energy:100,resting:false});
+ const first=plan(f,{maxSurveyMoves:1});assert.equal(first.selectedGoal,'obtain-water');
+ assert.equal(first.decision.action.kind,'move');assert.equal(finish(f,first).kind,'move');
+ assert.equal(f.state.adaptive.evidence[0].successes,0);assert.equal(f.state.surveyMoves,1);
+ const next=plan(f,{maxSurveyMoves:1});
+ assert.equal(next.nextState.novelSurveys+next.nextState.approachingSurveys+next.nextState.repeatedSurveys,1);
+ // At this point the source can become known: a genuine known route can still win.
+ if(next.base.evaluations[0].feasibility==='search-only'){
+  assert.equal(next.evaluations[0].adjustment,'survey-pause');assert.notEqual(next.selectedGoal,'obtain-water');
+ }
+ assert.deepEqual(restoreSearchRecoveryState(JSON.parse(JSON.stringify(next.nextState))),next.nextState);
+});
+test('actual drinking and source-specific rejection retain authority; full capacity blocks',()=>{
+ const f=localFixture({mass:2,capacity:.5}),s=f.w.waterSources[0];Object.assign(f.a,{x:s.x,y:s.y,energy:100,resting:false});
+ const r=plan(f);assert.equal(r.decision.action.kind,'drink');
+ Object.assign(f.a,{x:s.x-1,y:s.y});
+ assert.equal(finish(f,r).kind,'rejected');assert.equal(f.state.adaptive.sources.find(v=>v.id===s.id).retryAt,7);
+ Object.assign(f.a,{x:s.x,y:s.y});
+ const paused=plan(f);assert.notEqual(paused.decision.action.kind,'drink');finish(f,paused);
+ const b=f.w.agents[1];Object.assign(b,{x:s.x,y:s.y,energy:100,resting:false});
+ assert.equal(executeAgentAction(f.w,b,{kind:'drink',targetId:s.id,sequence:1}).kind,'drink');
+ Object.assign(f.a,{x:s.x,y:s.y,energy:100,resting:false});
+ const reopened=plan(f);assert.equal(reopened.decision.action.kind,'drink');
+ const committed=finish(f,reopened);assert.equal(committed.kind,'drink');assert.ok(committed.drinking.thirstRelief>0);
+ assert.equal(f.state.adaptive.evidence[0].successes,1);
+ assert.throws(()=>resolveSearchRecoveryFeedback(f.state,project(f.a,reopened.decision.action,committed)));
+ const full=plan(f);assert.equal(full.base.evaluations[0].feasibility,'blocked');
+ assert.notEqual(full.decision.action.kind,'drink');
+});
+test('mandatory rest, zero sight and feedback identity remain strict',()=>{
+ const f=localFixture({range:0});f.a.energy=12;
+ const r=plan(f);assert.equal(r.reason,'mandatory-rest');assert.equal(r.decision.action.kind,'rest');
+ assert.throws(()=>resolveSearchRecoveryFeedback(r.nextState,{agentId:f.a.id+1,tick:1,requested:'rest',actual:'rest',status:'succeeded'}));
+ assert.equal(finish(f,r).reason,'mandatory-rest');
+ const second=plan(f);assert.notEqual(second.decision.action.kind,'move');
+ assert.throws(()=>createRecoveryTuning({maxSurveyMoves:129}));
+ assert.throws(()=>restoreSearchRecoveryState({...second.nextState,stagnantMoves:129}));
+});
+test('same local input and bounded evidence give identical choices despite hidden source changes',()=>{
+ const a=localFixture(),b=localFixture();
+ // Both sources are outside zero-range local projections.
+ for(const f of [a,b]){Object.assign(f.a,{x:24,y:16,energy:100,resting:false});}
+ const w=make({seed:42,ticks:1,biology:thirsty,perceptionRange:2,memoryCapacity:32,tickDurationSeconds:300,
+  drinking:dose([{...distant(42,8)}])});b.w=w;b.a=w.agents[0];Object.assign(b.a,{x:24,y:16,energy:100,resting:false});
+ b.state=createSearchRecoveryState(b.a.id);b.d=createDiscoveryState(b.a.id,w);
+ const ar=plan(a),br=plan(b);assert.equal(a.a.observation.waterSources.length,0);assert.equal(b.a.observation.waterSources.length,0);
+ assert.deepEqual(ar,br);
+});
