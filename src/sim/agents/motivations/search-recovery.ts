@@ -53,7 +53,7 @@ export interface SearchRecoveryState {
   readonly novelSurveys:number;
   readonly approachingSurveys:number;
   readonly repeatedSurveys:number;
-  readonly surveyAfterMove:SurveyStamp|null;
+  readonly surveyAfterMove:Readonly<SurveyStamp & {to:Point}>|null;
   readonly pending:Readonly<{to:Point|null;survey:SurveyStamp|null;returning:boolean}>|null;
 }
 export interface SearchRecoveryFeedback extends AdaptiveFeedback {
@@ -98,7 +98,9 @@ export function restoreSearchRecoveryState(value:unknown):SearchRecoveryState{
   integer(s.returnMoves,0,MAX_RETURN);integer(s.returnRetryAt,0,future(adaptive.lastTick,MAX_PAUSE));
   for(const n of [s.novelSurveys,s.approachingSurveys,s.repeatedSurveys])integer(n,0,MAX_COUNT);
   if((s.pending===null)!==(adaptive.pending===null))throw new RangeError('Mismatched recovery pending');
-  const surveyAfterMove=copyStamp(s.surveyAfterMove);
+  const priorStamp=copyStamp(s.surveyAfterMove);
+  const surveyAfterMove=priorStamp===null?null:Object.freeze({...priorStamp,to:copyPoint(s.surveyAfterMove!.to)!});
+  if(surveyAfterMove!==null&&surveyAfterMove.to===null)throw new RangeError('Missing resolved survey endpoint');
   let pending:SearchRecoveryState['pending']=null;
   if(s.pending!==null){
     object(s.pending);
@@ -145,8 +147,11 @@ export function decideSearchRecovery(input:MotivationInput,previous:SearchRecove
   if(s.surveyAfterMove){
     const p=s.surveyAfterMove,now=coverage(discovery);
     if(now<p.coverage)throw new RangeError('Discovery coverage regressed');
-    const novel=now>p.coverage;
-    const approach=p.target!==null&&p.target===discovery.target&&discovery.bestDistance<p.distance;
+    // A later position changed by another mechanism cannot be attributed to
+    // this survey action. Do not grant geographic progress credit for it.
+    const matched=p.to.x===o.observer.x&&p.to.y===o.observer.y;
+    const novel=matched&&now>p.coverage;
+    const approach=matched&&p.target!==null&&p.target===discovery.target&&discovery.bestDistance<p.distance;
     if(novel)novelSurveys=inc(novelSurveys);
     else if(approach)approachingSurveys=inc(approachingSurveys);
     else repeatedSurveys=inc(repeatedSurveys);
@@ -227,10 +232,10 @@ export function resolveSearchRecoveryFeedback(state:SearchRecoveryState,feedback
   }else if(feedback.movedTo!==undefined)throw new RangeError('Non-movement feedback has endpoint');
   const adaptive=resolveAdaptiveFeedback(s.adaptive,feedback);
   let {surveyMoves,stagnantMoves,retryAt,returnMoves,returnRetryAt}=s;
-  let surveyAfterMove:SurveyStamp|null=null;
+  let surveyAfterMove:SearchRecoveryState['surveyAfterMove']=null;
   if(p.survey&&feedback.actual!=='rest'){
     surveyMoves=Math.min(MAX_MOVES,surveyMoves+1);
-    if(feedback.actual==='move')surveyAfterMove=p.survey;
+    if(feedback.actual==='move')surveyAfterMove={...p.survey,to:p.to!};
     else stagnantMoves=Math.min(MAX_MOVES,stagnantMoves+1);
   }
   if(feedback.actual==='drink'&&feedback.drink!.relief>0){surveyMoves=0;stagnantMoves=0;retryAt=0;}
