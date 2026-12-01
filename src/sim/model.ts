@@ -23,6 +23,8 @@ export type Inventory = Record<Material, number>;
 import type { BiologicalState } from './biology/index.js';
 import type { WorldBiologyConfig, ResolvedAction } from './world-biology.js';
 import type { PhysicalConsumption } from './biology/consumption/index.js';
+import type { WorldFeedingOptions } from './world-feeding.js';
+import type { FoodProfile } from './biology/nutrition/index.js';
 import type { WorldDrinkingOptions } from './world-drinking.js';
 import type { AdaptiveState, AdaptiveFeedback } from './agents/motivations/adaptive.js';
 import type { AdaptiveArbitration, EnhancedTick, WorldTurnoverConfig } from './world-survival.js';
@@ -30,6 +32,16 @@ import type { AdaptiveArbitration, EnhancedTick, WorldTurnoverConfig } from './w
 export interface WaterSource extends Readonly<Position> {
   readonly id: number;
   readonly kind: 'water-source';
+  readonly availableKg: number;
+}
+
+export interface FoodSource extends Readonly<Position> {
+  readonly id: number;
+  readonly kind: 'food-source';
+  readonly materialId: FoodProfile['materialId'];
+  readonly phase: FoodProfile['phase'];
+  readonly foodProfileId: FoodProfile['id'];
+  readonly biologicalProfileId: FoodProfile['biologicalProfileId'];
   readonly availableKg: number;
 }
 
@@ -87,6 +99,8 @@ export interface World {
   readonly tickDurationSeconds: number;
   readonly biology?: WorldBiologyConfig;
   readonly drinking?: WorldDrinkingOptions;
+  readonly feeding?: WorldFeedingOptions;
+  readonly foodSources?: readonly FoodSource[];
   readonly waterTurnover?: WorldTurnoverConfig;
   readonly adaptive?: true;
   readonly discovery?: true;
