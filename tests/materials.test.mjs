@@ -15,7 +15,7 @@ function close(actual, expected, tolerance = 1e-10) {
 }
 
 test('catalog contains stable IDs, positive SI properties and explicit data quality', () => {
-  assert.deepEqual(Object.keys(MATERIALS).sort(), ['ash', 'charcoal', 'stone', 'water', 'wood']);
+  assert.deepEqual(Object.keys(MATERIALS).sort(), ['ash', 'charcoal', 'stone', 'sucrose', 'water', 'wood']);
   assert.ok(Object.isFrozen(MATERIALS));
   for (const [id, material] of Object.entries(MATERIALS)) {
     assert.equal(material.id, id);
@@ -25,7 +25,7 @@ test('catalog contains stable IDs, positive SI properties and explicit data qual
     assert.ok(Number.isFinite(material.specificHeatJPerKgK) && material.specificHeatJPerKgK > 0);
     assert.equal(material.dataQuality, id === 'water' ? 'reference' : 'approximation');
     assert.equal(material.phase, id === 'water' ? 'liquid' : 'solid');
-    assert.equal(material.combustible, id === 'wood' || id === 'charcoal');
+    assert.equal(material.combustible, id === 'wood' || id === 'charcoal' || id === 'sucrose');
     assert.ok(material.dataNotes.length > 0);
   }
   assert.equal(MATERIALS.water.densityKgPerM3, 998.2);
