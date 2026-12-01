@@ -165,18 +165,11 @@ pre-feedback state. Base raw goal and actual score/adjustment, survey
 episode counters, progress category and actual outcomes need separate
 diagnostic fields. Do not enable by default without integrated QA.
 
-Food remains unsupported in the current World interfaces despite merged
-physical feeding foundation. Unknown food search shares survey budget
-but is not relief. Once World Systems extends GoalEvaluation and
-AgentAction/ResolvedAction, add source-specific food opportunity evidence,
-actual own feeding capacity, profile/dose, and authoritative committed feed
-receipt identity/sequence/actual hunger relief; never convert a search or
-harvest into feeding. Update the reused adaptive feedback type and its
-validation deliberately, and extend recovery feedback to count actual
-positive feeding relief separately from thirst. Keep distinct food/water
-known-route and rejected-source evidence, shared only generic survey cost.
-Do not use future unfinished interfaces in this sprint. No nutritional
-or hydration relief occurs in this module.
+At the initial Sprint 007 baseline, food was unsupported in World despite
+the independent physical feeding foundation. Finalisation against merged
+World feeding extends the candidate without activating it; see the
+mixed-consumption contract below. No nutritional or hydration relief
+occurs in this module.
 
 ## Measurement method
 
@@ -323,3 +316,87 @@ tsc --noEmit). For focused execution after npx tsc -p tsconfig.sim.json:
 `node --test tests/adaptive-search-recovery-baseline.test.mjs`.
 Raw CI rows include rejected actions, desired water, progress counters,
 all move/revisit categories, final cargo and remaining water.
+
+## Architecture finalisation — merged food and water contract
+
+Architecture reviewed 94bc075df365469614d575339de97813330c3123, PR CI
+46566564529 (384 passing). Main 1c32cc680704d59d2916f000b428a2a3c3ab9d03
+contains #40–43; [combined main CI 46567516055](https://github.com/botsie02-lgtm/gaia/actions/runs/46567516055)
+passed 413/413 tests, no failures/skips/cancellations, TypeScript and
+production build. Incorporated main into the existing branch via
+47ccb6e8d78d282c971ecb87f7b917fb27bff1cc, a two-parent merge built from
+the exact main tree plus the three nonconflicting specialist files.
+
+The merged motivation interfaces provide own feeding dose/free capacity,
+biological profile and next feeding sequence, observed/remembered
+food-source entities and the typed feed action. The merged adaptive
+validator requires sequence for both feed and drink; the candidate now
+copies the chosen action's original sequence, not an inferred counter.
+Existing AdaptiveFeedback.feed and .drink are distinct actual receipt
+projections. The controller checks source owner, agent, sequence and
+foodProfileId against the selected request, then passes actual
+hungerRelief or thirstRelief. The policy validates matching pending
+kind, target, sequence and finite relief through resolveAdaptiveFeedback.
+No receipt can be attached to a different action; failed feed has no
+committed receipt or sequence advancement.
+
+- Actual positive hunger relief resets the shared generic survey episode
+  exactly as actual positive thirst relief does. Only the corresponding
+  individual goal's adaptive success counter advances. A feed with zero
+  hunger relief can still be a committed physical ingestion, advancing
+  the authority's feeding sequence and finite digestive mass; it is
+  unsuccessful need satisfaction, not rejected and not a survey reset.
+  No synthetic relief, energy credit or digestion is inferred.
+- The merged adaptive engine keeps water source retry stamps but does
+  not yet keep food source retry stamps. The candidate adds a separate
+  optional nutrition record: capacity flag and at most eight food-source
+  stamps (id, x, y, availableKg, retryAt), deterministic ID-order
+  ingestion, exact-grid quantity, same six-tick rejection restriction.
+  Stable World food source IDs have immutable profile identity. Rejected
+  feed excludes only that food ID from detached planning inputs;
+  observations and memory remain genuine and unchanged. Changed local
+  quantity/location or reopened capacity clears its restriction, as
+  for water. A newly observed eligible dose-sized source or capacity
+  reopening clears the individual food goal's retry/streak. Other
+  remembered/observed eligible sources remain possible; no source
+  stamp supplies a route or invents a food location. Older stamps may
+  be evicted at capacity, as for water. This does not alter the merged
+  adaptive.ts or ordinary motivation interfaces.
+- When the registered digestive free capacity is below the dose, base
+  food feasibility is blocked, including generic food search. Recovery
+  never reopens a blocked capacity evaluation or suppresses raw hunger.
+  Likewise body-water capacity is unchanged. No automatic digestion,
+  absorption, metabolic energy, excretion or capacity release is
+  implemented. With a zero configured relief coefficient and more
+  digestive space, finite further commits can still be eligible under
+  the merged contract; do not count them as biological progress.
+- The existing cargo-return priority floor is withheld for either a known
+  requestable food or water opportunity (previously water only). Mandatory
+  rest and known source paths are preserved. All original survey horizon,
+  stagnation, pause, cost, cargo threshold and commitment parameters
+  remain unchanged. No world-specific benchmark route is added.
+
+State version remains 1: the optional nutrition record is absent in
+water-only snapshots and created only for a feeding-enabled projection.
+Restore accepts prior version-1 water-only state unchanged and validates
+the additional bounded record and pending-feed stamp when present.
+Additional fixed space O(1): eight food stamps at most, no extra
+terrain map or histories. Use trusted same-world configuration and
+individual state throughout the linear feedback chain. The controller
+still owns actual execution, independent consumption sequence identities,
+turnover, elapsed biology, fail-stop and publication. No activation in
+World, model, UI or production QA; future integration must use the
+candidate only once per logical tick with genuine local feeding and
+drinking capacity inputs.
+
+New independent fixtures use actual World executor and completeAgentTick
+with matched local observations and bounded discovery state, including
+positive/zero relief, duplicate/mismatched feedback, real failed proximity,
+contention, alternate known food, mandatory rest and cargo priority,
+and mixed 100-tick population replay. These are partial controller
+measurements, not an integrated candidate World mode. Test-only
+relocations in the focused sequence/rejection fixtures are explicitly
+controlled completed-boundary perturbations, not autonomous discovery.
+The existing ten paired water cases, six full World baselines and five
+sensitivity cases retain their original scenario builders, metrics
+and assertions. Productivity/condition limitations above still apply.
