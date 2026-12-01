@@ -6,6 +6,7 @@ import { advanceBiology, createBiologicalState, createBiologyConfig } from './bi
 import type { BiologicalState, BiologyConfig, ActivityOutcome } from './biology/index.js';
 
 import { turnoverTick, finishAdaptive } from './world-survival.js';
+import { finishRecovery } from './world-search-recovery.js';
 
 export type ActionKind = AgentAction['kind'];
 export type ResolvedActionKind = ActionKind | 'rejected';
@@ -86,7 +87,8 @@ export function completeAgentTick(world: World, agent: Agent, outcome: ResolvedA
   }
   if(world.adaptive){
     world.enhancedTick!.phase='feedback';
-    finishAdaptive(agent,outcome);
+    if(world.searchRecovery)finishRecovery(agent,outcome);
+    else finishAdaptive(agent,outcome);
   }
   agent.lastOutcome = outcome;
 }

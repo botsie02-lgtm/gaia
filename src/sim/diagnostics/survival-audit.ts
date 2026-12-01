@@ -113,6 +113,7 @@ export interface SurvivalAuditConfig extends Omit<WorldOptions,'agentMode'|'reso
 /** Completed-tick replay is not an adjacent operation audit. Water-only lineage
  * permits unrelated resource allocations between commits, but no water thermal contacts. */
 export function auditSurvivalWorld(w:World,ticks:number,adjacent=false){
+ check(!w.searchRecovery,'Survival audit excludes search-recovery arbitration; use actual nutrition/turnover boundaries');
  check(w.tick===0&&w.agentMode==='motivated'&&w.resourceMode==='physical'&&w.drinking&&w.consumption&&w.physicalInventory&&w.biology&&w.waterSources&&
   w.agents.length===AGENT_COUNT&&Number.isSafeInteger(ticks)&&ticks>=0,'expected fresh complete drinking World');
  const c=w.consumption,inv=w.physicalInventory,cfg=w.drinking,sources=w.waterSources;

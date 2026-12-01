@@ -59,9 +59,9 @@ export function planAdaptive(world: World, agent: Agent, input: MotivationInput)
   agent.adaptiveArbitration=Object.freeze({...actual,decision:agent.decision,base:Object.freeze(baseEvidence)});
 }
 
-export function finishAdaptive(agent: Agent, outcome: ResolvedAction): void {
-  const state=agent.adaptiveState, action=agent.decision?.action;
-  if (!state || !action) throw new Error('Missing adaptive request');
+export function actualAdaptiveFeedback(agent: Agent, outcome: ResolvedAction): AdaptiveFeedback {
+  const action=agent.decision?.action;
+  if (!action) throw new Error('Missing adaptive request');
   const drink=outcome.drinking,feed=outcome.feeding;
   if((outcome.kind==='feed')!==!!feed||(feed&&(action.kind!=='feed'||feed.agentId!==agent.id||
     feed.sourceOwnerId!=='deposit:'+action.targetId||feed.foodProfileId!==action.foodProfileId||feed.sequence!==action.sequence)))
@@ -73,6 +73,12 @@ export function finishAdaptive(agent: Agent, outcome: ResolvedAction): void {
     actual:outcome.kind,status:outcome.status,...(drink && action.kind==='drink'?
       {drink:Object.freeze({targetId:action.targetId,sequence:drink.sequence,relief:drink.thirstRelief})}:{}),
     ...(feed&&action.kind==='feed'?{feed:Object.freeze({targetId:action.targetId,sequence:feed.sequence,relief:feed.hungerRelief})}:{})});
+  return feedback;
+}
+export function finishAdaptive(agent:Agent,outcome:ResolvedAction):void {
+  const state=agent.adaptiveState;
+  if(!state)throw new Error('Missing adaptive state');
+  const feedback=actualAdaptiveFeedback(agent,outcome);
   agent.adaptiveState=restoreAdaptiveState(resolveAdaptiveFeedback(state,feedback));
   agent.adaptiveFeedback=feedback;
 }
@@ -115,6 +121,11 @@ export function preflightEnhancedTick(world: World): void {
         d.tick!==(world.tick===0?null:world.tick)) throw new Error('Discovery state does not match completed World time');
       ids.add(a.id);
     }
+  }
+  if(world.searchRecovery)for(const a of world.agents){
+    const r=a.recoveryState;
+    if(!r||r.pending||r.adaptive.observerId!==a.id||r.adaptive!==a.adaptiveState||r.adaptive.commitment!==a.goalState)
+      throw new Error('Recovery state does not match completed World time');
   }
   if(world.adaptive) for(const a of world.agents)
     if(!a.adaptiveState||a.adaptiveState.pending||a.adaptiveState.lastTick!==world.tick)

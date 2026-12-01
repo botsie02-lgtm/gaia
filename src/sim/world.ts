@@ -29,6 +29,8 @@ import type { WorldFeedingOptions } from './world-feeding.js';
 import type { WorldDrinkingOptions } from './world-drinking.js';
 import { createWorldTurnover, initializeAdaptive, planAdaptive, preflightEnhancedTick } from './world-survival.js';
 import type { WorldTurnoverOptions } from './world-survival.js';
+import { initializeRecovery, planRecovery } from './world-search-recovery.js';
+import { DEFAULT_SEARCH_RECOVERY } from './agents/motivations/search-recovery.js';
 import { initializeDiscovery, observeWorldDiscovery, selectSurvey } from './world-discovery.js';
 export type { ResolvedAction } from './world-biology.js';
 export const DEFAULT_TICK_DURATION_SECONDS = DEFAULT_THERMAL_CONFIG.tickDurationSeconds;
@@ -57,6 +59,7 @@ export interface WorldOptions {
   readonly waterTurnover?: false | WorldTurnoverOptions;
   readonly adaptive?: boolean;
   readonly discovery?: boolean;
+  readonly searchRecovery?: boolean;
   /** Omit or false to preserve existing behavior; true uses scenario defaults. */
   readonly thermal?: boolean | Partial<ThermalConfig>;
   readonly resourceMode?: ResourceMode;
@@ -124,6 +127,9 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
   if (options.discovery !== undefined && typeof options.discovery !== 'boolean') throw new RangeError('Invalid discovery option');
   const discovery = options.discovery === true;
   if (discovery && agentMode !== 'motivated') throw new RangeError('Discovery mode requires motivated policy');
+  if(options.searchRecovery!==undefined&&typeof options.searchRecovery!=='boolean')throw new RangeError('Invalid search recovery option');
+  const searchRecovery=options.searchRecovery===true;
+  if(searchRecovery&&(!adaptive||!discovery))throw new RangeError('Search recovery requires adaptive motivation and bounded discovery');
   const waterTurnover = options.waterTurnover === undefined || options.waterTurnover === false ? undefined :
     createWorldTurnover(options.waterTurnover,tickDurationSeconds);
   if (waterTurnover && !drinking) throw new RangeError('Water turnover requires physical drinking');
@@ -141,6 +147,7 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
     ...(waterTurnover ? {waterTurnover} : {}),
     ...(adaptive ? {adaptive:true as const} : {}),
     ...(discovery ? {discovery:true as const} : {}),
+    ...(searchRecovery ? {searchRecovery:DEFAULT_SEARCH_RECOVERY} : {}),
     ...(waterTurnover || adaptive || discovery || feeding ? {enhancedTick:{completedTick:0,phase:'ready' as const,agentId:null}} : {}),
     ...(motivationConfig ? { motivationConfig } : {}),
     seed,
@@ -191,7 +198,8 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
         version: 1, observerId: world.nextEntityId - 1, lastTick: 0, goal: null, sinceTick: 0,
       }) } : {}),
     };
-    if(adaptive) initializeAdaptive(agent);
+    if(searchRecovery) initializeRecovery(agent);
+    else if(adaptive) initializeAdaptive(agent);
     if(discovery) initializeDiscovery(agent,{width,height});
     world.agents.push(agent);
   }
@@ -224,6 +232,7 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
   if(waterTurnover) Object.defineProperty(world,'waterTurnover',{value:waterTurnover,enumerable:true});
   if(adaptive) Object.defineProperty(world,'adaptive',{value:true,enumerable:true});
   if(discovery) Object.defineProperty(world,'discovery',{value:true,enumerable:true});
+  if(searchRecovery) Object.defineProperty(world,'searchRecovery',{value:DEFAULT_SEARCH_RECOVERY,enumerable:true});
   if(world.enhancedTick) Object.defineProperty(world,'enhancedTick',{value:world.enhancedTick,enumerable:true});
   if (resourceMode === 'physical') initializePhysicalWorld(world);
   if (drinking || feeding) initializeDrinking(world);
@@ -469,7 +478,8 @@ function knowledgeTick(world: World): void {
         ...(world.drinking ? { drinking: individualDrinking(world, agent)! } : {}),
         ...(world.feeding ? { feeding: individualFeeding(world,agent)! } : {}),
       };
-      if(world.adaptive) planAdaptive(world,agent,input);
+      if(world.searchRecovery) planRecovery(world,agent,input);
+      else if(world.adaptive) planAdaptive(world,agent,input);
       else {
         const result=decideMotivatedAgent(input,world.motivationConfig);
         const survey = world.discovery ? selectSurvey(agent,input,result.selectedGoal,result.evaluations,result.decision) : null;

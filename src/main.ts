@@ -30,6 +30,7 @@ app.innerHTML = `
       <label>Loss (mg/hour) <input id="loss-rate" type="number" min="0" step="1" value="500000" /></label>
       <label><input id="adaptive" type="checkbox" /> Adaptive motivation</label>
       <label><input id="discovery" type="checkbox" /> Bounded resource discovery</label>
+      <label><input id="search-recovery" type="checkbox" /> Geographic search recovery (requires adaptive + discovery)</label>
       <label>Modeled seconds / tick <select id="tick-duration"><option value="1" selected>1</option><option value="60">60 (accelerated)</option><option value="300">300 (accelerated)</option><option value="3600">3600 (test)</option></select></label>
       <label><input id="visibility" type="checkbox" /> Selected agent sight</label>
       <button id="reset" class="secondary">Regenerate</button>
@@ -73,10 +74,12 @@ const feedingSelect = get<HTMLInputElement>('feeding');
 const turnoverSelect = get<HTMLInputElement>('turnover');
 const adaptiveSelect = get<HTMLInputElement>('adaptive');
 const discoverySelect = get<HTMLInputElement>('discovery');
+const recoverySelect = get<HTMLInputElement>('search-recovery');
 const lossRate = get<HTMLInputElement>('loss-rate');
 const survivalOptions = () => ({
   adaptive:adaptiveSelect.checked,
   discovery:discoverySelect.checked,
+  searchRecovery:recoverySelect.checked,
   waterTurnover:turnoverSelect.checked?{lossMilligramsPerHour:Number(lossRate.value)}:false as const,
 });
 const drinkingOptions = () => drinkingSelect.checked ? {
@@ -197,8 +200,21 @@ function inspect(): void {
       const seen=d.coverage.reduce((n,v)=>n+v,0);
       lines.push('  Individual survey waypoint (not a known resource): '+target,
         '  Approximate observed tiles: '+seen+' / '+(d.width*d.height)+' · observation tick '+(d.tick??'none'),
-        '  Survey selected: '+(sel?sel.goal+' → ('+sel.to.x+','+sel.to.y+') · estimated novel edges '+sel.estimatedNewEdges:'no'),
+        '  Survey selected: '+(agent.recoveryArbitration?.surveyPlanned?'recovery proposal (see intention)':sel?sel.goal+' → ('+sel.to.x+','+sel.to.y+') · estimated novel edges '+sel.estimatedNewEdges:'no'),
         '  Target age '+d.targetAge+' · stagnant moves '+d.stagnant);
+    }
+    if(agent.recoveryState&&agent.recoveryArbitration){
+      const s=agent.recoveryState,r=agent.recoveryArbitration;
+      lines.push('  Recovery desired: '+r.desiredGoal+' · selected: '+(r.selectedGoal??'none')+' · '+r.reason,
+        '  Base selection (explanation only): '+(r.base.selectedGoal??'none'),
+        '  Survey proposal retained: '+r.surveyPlanned+' · attempts '+s.surveyMoves+' · stagnant '+s.stagnantMoves+' · retry '+s.retryAt,
+        '  Observed novel/approaching/repeated surveys '+s.novelSurveys+'/'+s.approachingSurveys+'/'+s.repeatedSurveys,
+        '  Cargo return attempts '+s.returnMoves+' · retry '+s.returnRetryAt,
+        '  Feedback: '+(agent.adaptiveFeedback?.actual??'none')+' · commitment since '+s.adaptive.commitment.sinceTick);
+      for(const e of r.evaluations)lines.push('    '+e.goal+' raw urgency '+r.base.evaluations.find(b=>b.goal===e.goal)?.urgency+
+        ' · base '+e.baseScore+' · recovery '+e.score+' · '+e.adjustment+' · blocked until '+(e.blockedUntil??'—'));
+      for(const v of [...s.adaptive.sources,...(s.nutrition?.sources??[])])if(v.retryAt>world.tick)
+        lines.push('    Source #'+v.id+' excluded until '+v.retryAt);
     }
     if(agent.adaptiveState && agent.adaptiveArbitration){
       const s=agent.adaptiveState, r=agent.adaptiveArbitration;
@@ -292,6 +308,7 @@ function render(): void {
     ['Agent policy', world.agentMode],
     ['Adaptive motivation',world.adaptive?'Enabled':'Disabled'],
     ['Bounded resource discovery',world.discovery?'Enabled':'Disabled'],
+    ['Geographic recovery',world.searchRecovery?'Enabled':'Disabled'],
     ['Water turnover',world.waterTurnover?world.waterTurnover.lossMilligramsPerHour+' mg/hour':'Disabled'],
     ...(world.waterTurnover ? [['Waste water (kg)',world.agents.reduce((n,a)=>n+world.consumption!.wasteMassKg(world.consumption!.getWaterTurnover(a.id).wasteOwnerId),0)]]:[]),
     ...(world.enhancedTick ? [['Completed tick',world.enhancedTick.completedTick],['Tick status',world.enhancedTick.phase]]:[]),
@@ -355,6 +372,8 @@ function regenerate(): void {
   // The UI makes the required dependency visible rather than silently falling back.
   if(!drinkingSelect.checked)turnoverSelect.checked=false;
   turnoverSelect.disabled=!drinkingSelect.checked;
+  if(recoverySelect.checked){adaptiveSelect.checked=true;discoverySelect.checked=true;}
+  adaptiveSelect.disabled=recoverySelect.checked;discoverySelect.disabled=recoverySelect.checked;
   if(adaptiveSelect.checked||discoverySelect.checked)policySelect.value='motivated';
   if (drinkingSelect.checked||feedingSelect.checked) { policySelect.value = 'motivated'; resourceSelect.value = 'physical'; }
   policySelect.disabled = drinkingSelect.checked||feedingSelect.checked||adaptiveSelect.checked||discoverySelect.checked;
@@ -384,6 +403,7 @@ feedingSelect.addEventListener('change',regenerate);
 turnoverSelect.addEventListener('change', regenerate);
 adaptiveSelect.addEventListener('change', regenerate);
 discoverySelect.addEventListener('change', regenerate);
+recoverySelect.addEventListener('change', regenerate);
 lossRate.addEventListener('change', regenerate);
 durationSelect.addEventListener('change', regenerate);
 visibility.addEventListener('change', render);
