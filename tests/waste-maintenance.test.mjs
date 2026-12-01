@@ -44,7 +44,7 @@ const fixture=()=>setup([...fragments(A,10),...fragments(B,8),...fragments(C,2),
 test('round-robin budgets are deterministic with owner-list permutation, noops and churn',()=>{
  const a=fixture(),b=clonePair(a),ma=attach(a),mb=attach(b);
  const visited=[];
- for(let t=1;t<=8;t++){
+ for(let t=1;t<=16;t++){
   const x=observe(a,ma,req(a,t,[D,B,A,C])),y=observe(b,mb,req(b,t,[C,A,D,B]));
   assert.deepEqual(x,y);assert.deepEqual(capture(a,ma),capture(b,mb));
   assert.ok(x.attempts.length<=2&&x.combinations<=3);
@@ -52,11 +52,11 @@ test('round-robin budgets are deterministic with owner-list permutation, noops a
  }
  assert.deepEqual(visited.slice(0,4),owners);
  assert.equal(a.inventory.snapshot().samples.length,4);
- const before=a.inventory.snapshot(),r=observe(a,ma,req(a,9,[]));
+ const before=a.inventory.snapshot(),r=observe(a,ma,req(a,17,[]));
  assert.equal(r.status,'noop');assert.deepEqual(a.inventory.snapshot(),before);
  reject(a,ma,req(a,9,[]),/Replayed/);
- const one=observe(a,ma,req(a,10,[A,C],{maxOwners:1}));
- const two=observe(a,ma,req(a,11,[A,C],{maxOwners:1}));
+ const one=observe(a,ma,req(a,18,[A,C],{maxOwners:1}));
+ const two=observe(a,ma,req(a,19,[A,C],{maxOwners:1}));
  assert.notEqual(one.attempts[0].ownerId,two.attempts[0].ownerId);
  assert.ok(Object.isFrozen(r)&&Object.isFrozen(r.attempts)&&Object.isFrozen(r.cursorAfter));
 });
