@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {extendedMatrix,measure,make} from '../scripts/benchmark-integrated-feeding.mjs';import {stepWorld,snapshot} from '../.sim-test/world.js';
+test('one-time extended integrated feeding capture and full replay',()=>{for(const [label,c] of extendedMatrix()){const r=measure(label,c);const w=make(c);for(let i=0;i<c.ticks;i++)stepWorld(w);assert.equal(r.finalSnapshot,snapshot(w));}});
