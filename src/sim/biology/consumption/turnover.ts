@@ -60,7 +60,8 @@ export function copyTurnover(registration: WaterTurnoverRegistration,
       ((throughMs === 0 || lossMilligramsPerHour === 0) && carryNumerator !== 0)) {
     throw new RangeError('Invalid turnover remainder');
   }
-  return Object.freeze({ agentId, wasteOwnerId, lossMilligramsPerHour,
+  return Object.freeze({ agentId, wasteOwnerId,
+    lossMilligramsPerHour: lossMilligramsPerHour === 0 ? 0 : lossMilligramsPerHour,
     throughMs: throughMs === 0 ? 0 : throughMs,
     carryNumerator: carryNumerator === 0 ? 0 : carryNumerator });
 }
