@@ -6,7 +6,6 @@ import {individualDrinking} from '../.sim-test/world-drinking.js';
 import {observeAgent} from '../.sim-test/perception/index.js';
 import {decideMotivatedAgent} from '../.sim-test/agents/motivations/index.js';
 import {createAdaptiveState, restoreAdaptiveState, decideAdaptiveAgent, resolveAdaptiveFeedback} from '../.sim-test/agents/motivations/adaptive.js';
-import {createBiologicalState} from '../.sim-test/biology/index.js';
 
 const options = {agentMode:'motivated',resourceMode:'physical',biology:true,
   perceptionRange:2,memoryCapacity:32,tickDurationSeconds:300,eventCapacity:1};
@@ -21,8 +20,16 @@ const local = (w,a,range=w.perceptionRange) => {
     biology:a.biology,biologyConfig:w.biology.config,policy:{width:w.width,height:w.height,cargoLimit:3},
     ...(w.drinking?{drinking:individualDrinking(w,a)}:{})};
 };
-const project = (o, action) => ({agentId:o.agentId,tick:o.tick,requested:o.requested,actual:o.kind,status:o.status,
-  ...(o.drinking?{drink:{targetId:action.targetId,sequence:o.drinking.sequence,relief:o.drinking.thirstRelief}}:{})});
+const project = (o, action) => {
+  if(o.drinking){
+    assert.equal(o.drinking.agentId,o.agentId);
+    assert.equal(o.drinking.sourceOwnerId,'deposit:'+action.targetId);
+    assert.equal(o.drinking.sequence,action.sequence);
+  }
+  return {agentId:o.agentId,tick:o.tick,requested:o.requested,actual:o.kind,status:o.status,
+    ...(o.drinking?{drink:{targetId:Number(o.drinking.sourceOwnerId.slice('deposit:'.length)),
+      sequence:o.drinking.sequence,relief:o.drinking.thirstRelief}}:{})};
+};
 const finish = (w,a,r) => {
   const o=executeAgentAction(w,a,r.decision.action);
   completeAgentTick(w,a,o);
