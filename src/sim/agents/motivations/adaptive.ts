@@ -4,7 +4,7 @@ import type { AgentAction } from '../index.js';
 import type { ObservedWaterSource } from '../../perception/index.js';
 
 const GOALS = ['obtain-water', 'obtain-food', 'rest', 'gather', 'explore'] as const;
-const KINDS = ['move', 'drink', 'harvest', 'deliver', 'rest', 'idle'] as const;
+const KINDS = ['move', 'drink', 'feed', 'harvest', 'deliver', 'rest', 'idle'] as const;
 type Kind = AgentAction['kind'];
 const MAX_COUNT = 65535;
 const MAX_SOURCES = 8;
@@ -61,6 +61,7 @@ export interface AdaptiveFeedback {
   readonly actual: Kind | 'rejected';
   readonly status: 'succeeded' | 'failed';
   readonly drink?: Readonly<{ targetId: number; sequence: number; relief: number }>;
+  readonly feed?: Readonly<{ targetId:number; sequence:number; relief:number }>;
 }
 export interface AdaptiveEvaluation {
   readonly goal: Goal;
@@ -141,8 +142,9 @@ export function restoreAdaptiveState(value: unknown): AdaptiveState {
       throw new TypeError('Invalid pending request');
     if (targetId !== null) int(targetId,1);
     if (sequence !== null) int(sequence,1);
-    if ((k === 'drink') !== (sequence !== null) ||
+    if ((k === 'drink' || k === 'feed') !== (sequence !== null) ||
         (k === 'drink' && (g !== 'obtain-water' || targetId === null)) ||
+        (k === 'feed' && (g !== 'obtain-food' || targetId === null)) ||
         (search && (k !== 'move' || (g !== 'obtain-water' && g !== 'obtain-food'))))
       throw new TypeError('Invalid pending action');
     pending = Object.freeze({ goal:g, kind:k, targetId, sequence, search });
@@ -167,10 +169,17 @@ export function resolveAdaptiveFeedback(state: AdaptiveState, feedback: Adaptive
       throw new RangeError('Invalid committed drink feedback');
   } else if (drink !== undefined) throw new TypeError('Non-drink feedback cannot report relief');
 
+  const feed=feedback.feed;
+  if(feedback.actual==='feed'){
+    if(!feed||feed.targetId!==p.targetId||feed.sequence!==p.sequence||
+      !Number.isFinite(feed.relief)||feed.relief<0||feed.relief>1)
+      throw new RangeError('Invalid committed feed feedback');
+  }else if(feed!==undefined)throw new TypeError('Non-feed feedback cannot report hunger relief');
+
   const evidence = s.evidence.map(e => {
     if (e.goal !== p.goal || (feedback.actual === 'rest' && p.kind !== 'rest')) return e;
     const biologicalSearch = e.goal === 'obtain-water' || e.goal === 'obtain-food';
-    const progress = biologicalSearch ? feedback.actual === 'drink' && drink!.relief > 0 :
+    const progress = biologicalSearch ? (feedback.actual === 'drink' && drink!.relief > 0 || feedback.actual==='feed' && feed!.relief>0) :
       !failed && (feedback.actual === 'harvest' || feedback.actual === 'deliver' || feedback.actual === 'rest');
     if (progress) return { ...e, successes:inc(e.successes), streak:0, retryAt:0, lastAttemptTick:s.lastTick };
     // Ordinary known-target movement is not goal completion, but receives no
@@ -240,7 +249,7 @@ export function decideAdaptiveAgent(input: MotivationInput, previous: AdaptiveSt
   const searchRetryAt = resetSearch ? 0 : s.searchRetryAt;
   const evaluations = base.evaluations.map((e): AdaptiveEvaluation => {
     const ev = evidence.find(x => x.goal === e.goal)!;
-    const directDrink = e.decision?.action.kind === 'drink';
+    const directDrink = e.decision?.action.kind === 'drink' || e.decision?.action.kind==='feed';
     const retryAt = Math.max(ev.retryAt, e.feasibility === 'search-only' ? searchRetryAt : 0);
     const cooling = retryAt > o.tick && !directDrink;
     // Unknown search and repeated rejection lose utility as evidence accumulates,
@@ -272,7 +281,7 @@ export function decideAdaptiveAgent(input: MotivationInput, previous: AdaptiveSt
   const commitment: GoalState = { version:1, observerId:s.observerId,lastTick:o.tick,goal:selected,
     sinceTick:active && selected !== null && selected === s.commitment.goal ? s.commitment.sinceTick : o.tick };
   const pending: Pending = { goal:selected,kind:decision.action.kind,targetId:chosen?.targetId ?? null,
-    sequence:decision.action.kind === 'drink' ? decision.action.sequence : null,search:chosen?.feasibility === 'search-only' };
+    sequence:decision.action.kind === 'drink' || decision.action.kind==='feed' ? decision.action.sequence : null,search:chosen?.feasibility === 'search-only' };
   const nextState = restoreAdaptiveState({ ...s,lastTick:o.tick,commitment,evidence,sources,
     hadCapacity:capacity,searchStreak,searchRetryAt,pending });
   return Object.freeze({ base,desiredGoal:raw.desiredGoal,selectedGoal:selected,decision,

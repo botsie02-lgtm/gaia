@@ -41,6 +41,7 @@ function owners(world: World): ResourceOwnerId[] {
     resourceOwnerId('hub', world.hub.id),
     ...world.deposits.map(d => resourceOwnerId('deposit', d.id)),
     ...(world.waterSources ?? []).map(s => resourceOwnerId('deposit', s.id)),
+    ...(world.foodSources ?? []).map(s => resourceOwnerId('deposit',s.id)),
     ...world.agents.map(a => resourceOwnerId('agent', a.id)),
     ...world.structures.map(s => resourceOwnerId('structure', s.id)),
   ];
@@ -91,11 +92,14 @@ export function initializePhysicalWorld(world: World): void {
   const legacy = migrateLegacyResources(null, owners(world), holdings, world.physicalConfig.calibration);
   // Bootstrap only: append explicit water to the migrated samples before binding
   // the sole live inventory. Existing material IDs/order and revision zero stay intact.
-  const inventory = world.drinking && world.waterSources ? PhysicalInventory.initialize([
+  const inventory = world.drinking || world.feeding ? PhysicalInventory.initialize([
     ...legacy.snapshot().samples,
-    ...world.waterSources.map((s,i) => ({ ownerId: resourceOwnerId('deposit', s.id),
+    ...(world.waterSources ?? []).map((s,i) => ({ ownerId: resourceOwnerId('deposit', s.id),
       materialId: 'water' as const, phase: 'liquid' as const, massKg: world.drinking!.sources[i]!.massKg,
       temperatureC: world.drinking!.sources[i]!.temperatureC })),
+    ...(world.foodSources ?? []).map((s,i)=>({ownerId:resourceOwnerId('deposit',s.id),
+      materialId:s.materialId,phase:s.phase,massKg:world.feeding!.sources[i]!.massKg,
+      temperatureC:world.feeding!.sources[i]!.temperatureC})),
   ]) : legacy;
   fixed(world, 'physicalInventory', inventory);
   fixed(world, 'physicalConfig', world.physicalConfig);

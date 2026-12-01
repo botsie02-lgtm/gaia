@@ -1,9 +1,10 @@
 import type {
-  Observation, ObservedAgent, ObservedDeposit, ObservedHub, ObservedStructure, ObservedTile, ObservedWaterSource,
+  Observation, ObservedAgent, ObservedDeposit, ObservedHub, ObservedStructure, ObservedTile, ObservedWaterSource, ObservedFoodSource,
 } from '../perception/index.js';
+import {getFoodProfile} from '../biology/nutrition/index.js';
 
 export type MemoryValue = ObservedAgent | ObservedDeposit | ObservedHub |
-  ObservedStructure | ObservedWaterSource | Readonly<ObservedTile & { kind: 'terrain' }>;
+  ObservedStructure | ObservedWaterSource | ObservedFoodSource | Readonly<ObservedTile & { kind: 'terrain' }>;
 export type MemoryStatus = 'current' | 'stale' | 'absent';
 
 export interface MemoryEntry<T extends MemoryValue = MemoryValue> {
@@ -97,6 +98,15 @@ function copyValue(input: unknown, kind: unknown): MemoryValue {
       if (typeof value.availableKg !== 'number' || value.availableKg < 0 ||
           !Number.isSafeInteger(value.availableKg * 1024)) throw new RangeError('Invalid observed water mass');
       return Object.freeze({ kind, id, ...p, availableKg: value.availableKg });
+    case 'food-source': {
+      if(typeof value.foodProfileId!=='string') throw new TypeError('Invalid observed food profile');
+      const profile=getFoodProfile(value.foodProfileId);
+      if(value.materialId!==profile.materialId||value.phase!==profile.phase||value.biologicalProfileId!==profile.biologicalProfileId||
+        typeof value.availableKg!=='number'||value.availableKg<0||!Number.isSafeInteger(value.availableKg*1024))
+        throw new RangeError('Invalid observed food');
+      return Object.freeze({kind,id,...p,materialId:profile.materialId,phase:profile.phase,foodProfileId:profile.id,
+        biologicalProfileId:profile.biologicalProfileId,availableKg:value.availableKg});
+    }
     case 'structure':
       if (value.structure !== 'hearth') throw new RangeError('Unknown structure');
       return Object.freeze({ kind, id, ...p, structure: value.structure });
@@ -197,6 +207,8 @@ function retainNavigation(entries: MemoryEntry[], observation: Observation, capa
   // No new map or capacity; disabled scenarios have no such candidates.
   add(entries.filter(e => e.value.kind === 'water-source' && e.value.availableKg > 0 &&
     e.status !== 'absent').sort((a,b) => manhattan(a.value, origin)-manhattan(b.value, origin) || compare(a,b))[0]);
+  add(entries.filter(e=>e.value.kind==='food-source'&&e.value.availableKg>0&&e.status!=='absent')
+    .sort((a,b)=>manhattan(a.value,origin)-manhattan(b.value,origin)||compare(a,b))[0]);
   if (recovery && !hub) add(entries.find(e => e.searchOrigin === true));
   if (hub) {
     const start = tileKey(hub.value);
@@ -276,6 +288,8 @@ function sightings(observation: Observation, observerId: number): Map<string, Me
   for (const structure of array(observation.structures)) addEntity(structure, 'structure');
   if (observation.waterSources !== undefined)
     for (const source of array(observation.waterSources)) addEntity(source, 'water-source');
+  if(observation.foodSources!==undefined)
+    for(const source of array(observation.foodSources)) addEntity(source,'food-source');
   if (observation.hub !== null) addEntity(observation.hub, 'hub');
   return seen;
 }
@@ -286,7 +300,7 @@ function isStatus(value: unknown): value is MemoryStatus {
 
 function isKind(value: unknown): value is MemoryValue['kind'] {
   return value === 'terrain' || value === 'agent' || value === 'deposit' ||
-    value === 'structure' || value === 'hub' || value === 'water-source';
+    value === 'structure' || value === 'hub' || value === 'water-source' || value === 'food-source';
 }
 
 /** One instance per agent, scoped to one world. No World or ledger access. */
