@@ -5,6 +5,7 @@ import type { WaterTurnoverReceipt } from './biology/consumption/index.js';
 import { createAdaptiveState, decideAdaptiveAgent, resolveAdaptiveFeedback, restoreAdaptiveState } from './agents/motivations/adaptive.js';
 import type { AdaptiveDecision, AdaptiveFeedback } from './agents/motivations/adaptive.js';
 import type { MotivationInput } from './agents/motivations/index.js';
+import { selectSurvey } from './world-discovery.js';
 import type { ResolvedAction } from './world-biology.js';
 
 export interface WorldTurnoverOptions { readonly lossMilligramsPerHour: number }
@@ -43,12 +44,19 @@ export function initializeAdaptive(agent: Agent): void {
 export function planAdaptive(world: World, agent: Agent, input: MotivationInput): void {
   if (!agent.adaptiveState || !world.motivationConfig) throw new Error('Missing adaptive state');
   const result=decideAdaptiveAgent(input,agent.adaptiveState,world.motivationConfig);
+  const pending=result.nextState.pending;
+  // A selected unknown search has no resource target or drink sequence.
+  // Survey substitutes a move for a move, so every pending feedback field
+  // remains identical; the adaptive authority does not encode coordinates.
+  const survey=world.discovery && pending?.kind==='move' && pending.search &&
+    pending.targetId===null && pending.sequence===null && pending.goal===result.selectedGoal
+    ? selectSurvey(agent,input,result.selectedGoal,result.base.evaluations,result.decision) : null;
   agent.adaptiveState=result.nextState;
-  agent.decision=result.decision;
+  agent.decision=survey ?? result.decision;
   const {nextState: _state, base, ...actual}=result;
   const {nextState: _baseState,...baseEvidence}=base;
   // Keep explanations, not a second writable commitment.
-  agent.adaptiveArbitration=Object.freeze({...actual,base:Object.freeze(baseEvidence)});
+  agent.adaptiveArbitration=Object.freeze({...actual,decision:agent.decision,base:Object.freeze(baseEvidence)});
 }
 
 export function finishAdaptive(agent: Agent, outcome: ResolvedAction): void {
@@ -88,6 +96,15 @@ export function preflightEnhancedTick(world: World): void {
     for(const a of world.agents)
       if(world.consumption!.getWaterTurnover(a.id).throughMs!==world.tick*ms)
         throw new Error('Turnover cursor does not match completed World time');
+  }
+  if(world.discovery) {
+    const ids=new Set<number>();
+    for(const a of world.agents) {
+      const d=a.discoveryState;
+      if(ids.has(a.id)||!d||d.observerId!==a.id||d.width!==world.width||d.height!==world.height||
+        d.tick!==(world.tick===0?null:world.tick)) throw new Error('Discovery state does not match completed World time');
+      ids.add(a.id);
+    }
   }
   if(world.adaptive) for(const a of world.agents)
     if(!a.adaptiveState||a.adaptiveState.pending||a.adaptiveState.lastTick!==world.tick)

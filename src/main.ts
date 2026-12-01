@@ -28,6 +28,7 @@ app.innerHTML = `
       <label><input id="turnover" type="checkbox" disabled /> Physical water turnover</label>
       <label>Loss (mg/hour) <input id="loss-rate" type="number" min="0" step="1" value="500000" /></label>
       <label><input id="adaptive" type="checkbox" /> Adaptive motivation</label>
+      <label><input id="discovery" type="checkbox" /> Bounded resource discovery</label>
       <label>Modeled seconds / tick <select id="tick-duration"><option value="1" selected>1</option><option value="60">60 (accelerated)</option><option value="300">300 (accelerated)</option><option value="3600">3600 (test)</option></select></label>
       <label><input id="visibility" type="checkbox" /> Selected agent sight</label>
       <button id="reset" class="secondary">Regenerate</button>
@@ -69,9 +70,11 @@ const durationSelect = get<HTMLSelectElement>('tick-duration');
 const drinkingSelect = get<HTMLInputElement>('drinking');
 const turnoverSelect = get<HTMLInputElement>('turnover');
 const adaptiveSelect = get<HTMLInputElement>('adaptive');
+const discoverySelect = get<HTMLInputElement>('discovery');
 const lossRate = get<HTMLInputElement>('loss-rate');
 const survivalOptions = () => ({
   adaptive:adaptiveSelect.checked,
+  discovery:discoverySelect.checked,
   waterTurnover:turnoverSelect.checked?{lossMilligramsPerHour:Number(lossRate.value)}:false as const,
 });
 const drinkingOptions = () => drinkingSelect.checked ? {
@@ -171,6 +174,15 @@ function inspect(): void {
         world.drinking ? (world.waterTurnover?'  Finite retained and waste water; no food or recycling.':'  Finite retained water; no food or waste removal.') :
           '  No feeding/drinking available; condition zero is not death.');
     }
+    if(agent.discoveryState){
+      const d=agent.discoveryState, sel=agent.surveySelection;
+      const target=d.target===null?'none':Math.round((d.target%8)*(d.width-1)/7)+','+Math.round(Math.floor(d.target/8)*(d.height-1)/7);
+      const seen=d.coverage.reduce((n,v)=>n+v,0);
+      lines.push('  Individual survey waypoint (not a known resource): '+target,
+        '  Approximate observed tiles: '+seen+' / '+(d.width*d.height)+' · observation tick '+(d.tick??'none'),
+        '  Survey selected: '+(sel?sel.goal+' → ('+sel.to.x+','+sel.to.y+') · estimated novel edges '+sel.estimatedNewEdges:'no'),
+        '  Target age '+d.targetAge+' · stagnant moves '+d.stagnant);
+    }
     if(agent.adaptiveState && agent.adaptiveArbitration){
       const s=agent.adaptiveState, r=agent.adaptiveArbitration;
       lines.push('  Adaptive desired: '+r.desiredGoal+' · actual selected: '+(r.selectedGoal??'none')+' · '+r.reason,
@@ -258,6 +270,7 @@ function render(): void {
   stats.innerHTML = [
     ['Agent policy', world.agentMode],
     ['Adaptive motivation',world.adaptive?'Enabled':'Disabled'],
+    ['Bounded resource discovery',world.discovery?'Enabled':'Disabled'],
     ['Water turnover',world.waterTurnover?world.waterTurnover.lossMilligramsPerHour+' mg/hour':'Disabled'],
     ...(world.waterTurnover ? [['Waste water (kg)',world.agents.reduce((n,a)=>n+world.consumption!.wasteMassKg(world.consumption!.getWaterTurnover(a.id).wasteOwnerId),0)]]:[]),
     ...(world.enhancedTick ? [['Completed tick',world.enhancedTick.completedTick],['Tick status',world.enhancedTick.phase]]:[]),
@@ -319,9 +332,9 @@ function regenerate(): void {
   // The UI makes the required dependency visible rather than silently falling back.
   if(!drinkingSelect.checked)turnoverSelect.checked=false;
   turnoverSelect.disabled=!drinkingSelect.checked;
-  if(adaptiveSelect.checked)policySelect.value='motivated';
+  if(adaptiveSelect.checked||discoverySelect.checked)policySelect.value='motivated';
   if (drinkingSelect.checked) { policySelect.value = 'motivated'; resourceSelect.value = 'physical'; }
-  policySelect.disabled = drinkingSelect.checked||adaptiveSelect.checked;
+  policySelect.disabled = drinkingSelect.checked||adaptiveSelect.checked||discoverySelect.checked;
   resourceSelect.disabled = drinkingSelect.checked;
   thermalSelect.disabled = chosenResourceMode() === 'legacy';
   if (chosenMode() === 'motivated') biologySelect.value = 'on';
@@ -346,6 +359,7 @@ biologySelect.addEventListener('change', regenerate);
 drinkingSelect.addEventListener('change', regenerate);
 turnoverSelect.addEventListener('change', regenerate);
 adaptiveSelect.addEventListener('change', regenerate);
+discoverySelect.addEventListener('change', regenerate);
 lossRate.addEventListener('change', regenerate);
 durationSelect.addEventListener('change', regenerate);
 visibility.addEventListener('change', render);
