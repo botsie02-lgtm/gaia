@@ -4,6 +4,12 @@ import { resourceOwnerId } from '../../resource-actions/index.js';
 import type { OwnerKind, ResourceOwnerId } from '../../resource-actions/index.js';
 import { advanceBiology, applyConsumptionOutcome, restoreBiologicalState } from '../index.js';
 import type { ActivityOutcome, BiologicalState, BiologyConfig } from '../index.js';
+import { copyTurnover, planTurnover, validateWasteOwner } from './turnover.js';
+import type { WasteWaterOwnerId, WaterTurnoverOptions, WaterTurnoverRequest,
+  WaterTurnoverSnapshot, WaterTurnoverState } from './turnover.js';
+export { wasteWaterOwnerId, TURNOVER_CARRY_DENOMINATOR } from './turnover.js';
+export type { WasteWaterOwnerId, WaterTurnoverOptions, WaterTurnoverRequest,
+  WaterTurnoverRegistration, WaterTurnoverSnapshot, WaterTurnoverState } from './turnover.js';
 
 /** Exact binary mass grid, matching the current physical World's calibration.
  * All public masses are kg, never prototype units or physiological scores. */
@@ -30,6 +36,8 @@ export interface ConsumptionSnapshot {
   readonly inventoryRevision: number;
   readonly sourceOwners: readonly ResourceOwnerId[];
   readonly bodies: readonly BodyConsumptionState[];
+  /** Absent in legacy/disabled snapshots, preserving their exact shape. */
+  readonly waterTurnover?: WaterTurnoverSnapshot;
 }
 interface ConsumptionRequest {
   readonly agentId: number;
@@ -55,6 +63,24 @@ export interface DrinkingMovement {
   readonly sourceSampleId: SampleId;
   readonly transferredSampleId: SampleId;
   readonly massKg: number;
+}
+export interface WaterTurnoverReceipt {
+  readonly version: 1;
+  readonly kind: 'water-turnover';
+  readonly agentId: number;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly inventoryRevision: number;
+  readonly bodyOwnerId: BodyWaterOwnerId;
+  readonly wasteOwnerId: WasteWaterOwnerId;
+  readonly materialId: 'water';
+  readonly phase: 'liquid';
+  readonly massKg: number;
+  readonly bodyMassKgAfter: number;
+  readonly wasteMassKgAfter: number;
+  readonly limitedByAvailableWater: boolean;
+  readonly carryNumerator: number;
+  readonly movements: readonly DrinkingMovement[];
 }
 export interface DrinkingReceipt {
   readonly version: 1;
@@ -136,9 +162,12 @@ export class PhysicalConsumption {
   readonly #inventory: PhysicalInventory;
   readonly #sources: Set<ResourceOwnerId>;
   readonly #bodies = new Map<number, BodyConsumptionState>();
+  readonly #wasteOwners = new Set<WasteWaterOwnerId>();
+  readonly #turnover = new Map<number, WaterTurnoverState>();
+  readonly #turnoverEnabled: boolean;
 
   private constructor(inventory: PhysicalInventory, sourceOwners: readonly ResourceOwnerId[],
-    bodies: readonly BodyConsumptionState[]) {
+    bodies: readonly BodyConsumptionState[], turnover?: WaterTurnoverSnapshot) {
     if (!(inventory instanceof PhysicalInventory)) throw new TypeError('Expected physical inventory');
     if (authorities.has(inventory)) throw new RangeError('Consumption authority already exists');
     if (!Array.isArray(sourceOwners) || !Array.isArray(bodies)) throw new TypeError('Invalid owner registry');
@@ -154,14 +183,46 @@ export class PhysicalConsumption {
       this.#reservoirUnits(body);
       this.#bodies.set(body.agentId, body);
     }
+    this.#turnoverEnabled = turnover !== undefined;
+    if (turnover !== undefined) {
+      object(turnover, 'water turnover snapshot');
+      if (!Array.isArray(turnover.wasteOwners) || !Array.isArray(turnover.individuals)) {
+        throw new TypeError('Invalid water turnover registry');
+      }
+      for (const owner of turnover.wasteOwners as readonly WasteWaterOwnerId[]) {
+        validateWasteOwner(owner);
+        if (this.#wasteOwners.has(owner)) throw new RangeError('Duplicate waste owner');
+        this.#wasteOwners.add(owner);
+        this.#wasteUnits(owner);
+      }
+      for (const entry of turnover.individuals as readonly WaterTurnoverState[]) {
+        object(entry, 'water turnover state');
+        const state = copyTurnover(entry, entry.throughMs, entry.carryNumerator);
+        const body = this.getBody(state.agentId);
+        if (!this.#wasteOwners.has(state.wasteOwnerId)) throw new RangeError('Unregistered waste owner');
+        if (this.#turnover.has(state.agentId)) throw new RangeError('Duplicate turnover registration');
+        if (state.carryNumerator !== 0 && this.#reservoirUnits(body) === 0) {
+          throw new RangeError('Empty reservoir cannot carry unmet water loss');
+        }
+        this.#turnover.set(state.agentId, state);
+      }
+    }
     authorities.add(inventory);
   }
 
   /** Trusted bootstrap only; no samples are created, including body water. */
   static initialize(inventory: PhysicalInventory, sourceOwners: readonly ResourceOwnerId[],
-    registrations: readonly BodyRegistration[]): PhysicalConsumption {
+    registrations: readonly BodyRegistration[], turnover?: WaterTurnoverOptions): PhysicalConsumption {
     if (!Array.isArray(registrations)) throw new TypeError('Expected body registrations');
-    return new PhysicalConsumption(inventory, sourceOwners, registrations.map(body => copyBody(body, 0)));
+    let initialTurnover: WaterTurnoverSnapshot | undefined;
+    if (turnover !== undefined) {
+      object(turnover, 'water turnover options');
+      if (!Array.isArray(turnover.individuals)) throw new TypeError('Expected turnover registrations');
+      initialTurnover = { wasteOwners: turnover.wasteOwners,
+        individuals: turnover.individuals.map(entry => copyTurnover(entry, 0, 0)) };
+    }
+    return new PhysicalConsumption(inventory, sourceOwners,
+      registrations.map(body => copyBody(body, 0)), initialTurnover);
   }
 
   /** Restore alongside the matching trusted inventory snapshot, not by
@@ -184,7 +245,7 @@ export class PhysicalConsumption {
       if (body.lastSequence > remainingRevisions) throw new RangeError('Impossible total consumption sequences');
       remainingRevisions -= body.lastSequence;
     }
-    return new PhysicalConsumption(inventory, snapshot.sourceOwners, bodies);
+    return new PhysicalConsumption(inventory, snapshot.sourceOwners, bodies, snapshot.waterTurnover);
   }
 
   getBody(agentId: number): BodyConsumptionState {
@@ -215,8 +276,105 @@ export class PhysicalConsumption {
   snapshot(): ConsumptionSnapshot {
     const bodies = [...this.#bodies.values()].sort((a, b) => a.agentId - b.agentId);
     for (const body of bodies) this.#reservoirUnits(body);
-    return Object.freeze({ version: 1, inventoryRevision: this.#inventory.revision,
-      sourceOwners: Object.freeze([...this.#sources].sort()), bodies: Object.freeze(bodies) });
+    const base = { version: 1 as const, inventoryRevision: this.#inventory.revision,
+      sourceOwners: Object.freeze([...this.#sources].sort()), bodies: Object.freeze(bodies) };
+    if (!this.#turnoverEnabled) return Object.freeze(base);
+    const wasteOwners = Object.freeze([...this.#wasteOwners].sort());
+    for (const owner of wasteOwners) this.#wasteUnits(owner);
+    const individuals = Object.freeze([...this.#turnover.values()].sort((a, b) => a.agentId - b.agentId));
+    for (const state of individuals) {
+      if (state.carryNumerator !== 0 && this.reservoirMassKg(state.agentId) === 0) {
+        throw new RangeError('Empty reservoir cannot carry unmet water loss');
+      }
+    }
+    return Object.freeze({ ...base, waterTurnover: Object.freeze({ wasteOwners, individuals }) });
+  }
+
+  getWaterTurnover(agentId: number): WaterTurnoverState {
+    this.getBody(agentId);
+    const state = this.#turnover.get(agentId);
+    if (!state) throw new RangeError('Water turnover not registered for individual');
+    return state;
+  }
+
+  #wasteUnits(owner: WasteWaterOwnerId): number {
+    validateWasteOwner(owner);
+    if (!this.#wasteOwners.has(owner)) throw new RangeError('Unregistered waste owner');
+    let remaining = Number.MAX_SAFE_INTEGER;
+    for (const sample of this.#inventory.forOwner(owner)) {
+      if (sample.materialId !== 'water' || sample.phase !== 'liquid') {
+        throw new RangeError('Waste water reservoir contains incompatible material');
+      }
+      const count = units(sample.massKg, false);
+      if (count > remaining) throw new RangeError('Waste reservoir exceeds numerical capacity');
+      remaining -= count;
+    }
+    return Number.MAX_SAFE_INTEGER - remaining;
+  }
+
+  wasteMassKg(owner: WasteWaterOwnerId): number {
+    return kg(this.#wasteUnits(owner));
+  }
+
+  #planWaterTransfer(sourceOwnerId: ResourceOwnerId | BodyWaterOwnerId,
+    toOwnerId: BodyWaterOwnerId | WasteWaterOwnerId, requested: number) {
+    // The owner view is already sorted by stable sample ID. At most one split
+    // is necessary. Non-water samples are never selected, even at the same owner.
+    let remaining = requested;
+    const operations: InventoryOperation[] = [];
+    const movements: DrinkingMovement[] = [];
+    for (const sample of this.#inventory.forOwner(sourceOwnerId)) {
+      if (remaining === 0) break;
+      if (sample.materialId !== 'water' || sample.phase !== 'liquid') continue;
+      const available = units(sample.massKg, false);
+      const take = Math.min(available, remaining);
+      let id = sample.sampleId;
+      if (take < available) {
+        id = this.#inventory.nextSampleId;
+        operations.push({ kind: 'split', sampleId: sample.sampleId, massKg: kg(take) });
+      }
+      operations.push({ kind: 'transfer', sampleId: id, fromOwnerId: sourceOwnerId,
+        toOwnerId: toOwnerId });
+      movements.push(Object.freeze({ sourceSampleId: sample.sampleId,
+        transferredSampleId: id, massKg: kg(take) }));
+      remaining -= take;
+    }
+    if (remaining !== 0) throw new RangeError('Insufficient liquid water');
+
+    return { operations, movements };
+  }
+
+  /** Physical loss only. Even zero movement commits the interval cursor;
+   * only positive movement commits an inventory revision. No physiology,
+   * drinking sequence or biological time progression is changed. */
+  advanceWaterTurnover(request: WaterTurnoverRequest): WaterTurnoverReceipt {
+    object(request, 'water turnover request');
+    const { agentId, startMs, endMs, expectedInventoryRevision } = request;
+    const state = this.getWaterTurnover(agentId);
+    const body = this.getBody(agentId);
+    integer(expectedInventoryRevision, 0, 'inventory revision');
+    if (expectedInventoryRevision !== this.#inventory.revision) throw new RangeError('Stale inventory revision');
+    const before = this.#reservoirUnits(body);
+    const wasteBefore = this.#wasteUnits(state.wasteOwnerId);
+    const plan = planTurnover(state, startMs, endMs, before);
+    const moved = plan.movedQuanta;
+    if (moved > Number.MAX_SAFE_INTEGER - wasteBefore) {
+      throw new RangeError('Waste reservoir exceeds numerical capacity');
+    }
+    const revision = expectedInventoryRevision + (moved > 0 ? 1 : 0);
+    integer(revision, 0, 'next inventory revision');
+    const { operations, movements } = this.#planWaterTransfer(body.reservoirOwnerId, state.wasteOwnerId, moved);
+    const receipt: WaterTurnoverReceipt = Object.freeze({
+      version: 1, kind: 'water-turnover', agentId, startMs, endMs,
+      inventoryRevision: revision, bodyOwnerId: body.reservoirOwnerId, wasteOwnerId: state.wasteOwnerId,
+      materialId: 'water', phase: 'liquid', massKg: kg(moved),
+      bodyMassKgAfter: kg(before - moved), wasteMassKgAfter: kg(wasteBefore + moved),
+      limitedByAvailableWater: plan.limitedByAvailableWater,
+      carryNumerator: plan.next.carryNumerator, movements: Object.freeze(movements),
+    });
+    if (moved > 0) this.#inventory.transact(expectedInventoryRevision, operations);
+    this.#turnover.set(agentId, plan.next);
+    return receipt;
   }
 
   /** Optional pure-biological time progression, retaining the consumption
@@ -256,28 +414,7 @@ export class PhysicalConsumption {
       throw new RangeError('Insufficient body reservoir capacity');
     }
 
-    // The owner view is already sorted by stable sample ID. At most one split
-    // is necessary. Non-water samples are never selected, even at the same owner.
-    let remaining = requested;
-    const operations: InventoryOperation[] = [];
-    const movements: DrinkingMovement[] = [];
-    for (const sample of this.#inventory.forOwner(sourceOwnerId)) {
-      if (remaining === 0) break;
-      if (sample.materialId !== 'water' || sample.phase !== 'liquid') continue;
-      const available = units(sample.massKg, false);
-      const take = Math.min(available, remaining);
-      let id = sample.sampleId;
-      if (take < available) {
-        id = this.#inventory.nextSampleId;
-        operations.push({ kind: 'split', sampleId: sample.sampleId, massKg: kg(take) });
-      }
-      operations.push({ kind: 'transfer', sampleId: id, fromOwnerId: sourceOwnerId,
-        toOwnerId: body.reservoirOwnerId });
-      movements.push(Object.freeze({ sourceSampleId: sample.sampleId,
-        transferredSampleId: id, massKg: kg(take) }));
-      remaining -= take;
-    }
-    if (remaining !== 0) throw new RangeError('Insufficient liquid water');
+    const { operations, movements } = this.#planWaterTransfer(sourceOwnerId, body.reservoirOwnerId, requested);
 
     const rawRelief = kg(requested) * body.config.thirstReliefPerKg;
     if (!Number.isFinite(rawRelief) ||
