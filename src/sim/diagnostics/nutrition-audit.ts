@@ -25,7 +25,9 @@ const rate=(v:number,cap:number)=>Number.isFinite(v)&&v>=0&&Number.isFinite(v*ca
 function orderIds(a:readonly {agentId:number}[]){return a.every((x,i)=>safe(x.agentId,1)&&(!i||x.agentId>a[i-1]!.agentId));}
 export function inspectNutritionBoundary(state:ConsumptionBoundary,registry:NutritionOwnerRegistry){
  const {inventory:i,consumption:c}=state,n=c.nutrition,t=c.waterTurnover;
- check(eq(sorted(Object.keys(MATERIALS)),sorted(Object.keys(cp)))&&Object.entries(cp).every(([id,v])=>MATERIALS[id as keyof typeof cp].specificHeatJPerKgK===v),'unsupported catalog revision');
+ check(eq(sorted(Object.keys(MATERIALS)),sorted([...Object.keys(cp),'graphite','oxygen','carbon-dioxide']))&&Object.entries(cp).every(([id,v])=>MATERIALS[id as keyof typeof cp].specificHeatJPerKgK===v),'unsupported catalog revision');
+ // Additive chemistry catalog entries are not part of the six-material audit.
+ check(i.referenceChemistry===undefined,'unsupported reference chemistry boundary');
  check(i.version===1&&c.version===1&&safe(i.revision)&&safe(i.nextSampleId,1)&&i.revision===c.inventoryRevision,'revision/cursor');
  const roles=new Map<string,readonly NutritionOwnerRole[]>();
  for(const o of registry.owners){
