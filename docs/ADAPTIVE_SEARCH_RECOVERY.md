@@ -400,3 +400,55 @@ controlled completed-boundary perturbations, not autonomous discovery.
 The existing ten paired water cases, six full World baselines and five
 sensitivity cases retain their original scenario builders, metrics
 and assertions. Productivity/condition limitations above still apply.
+
+### Measured finalisation results
+
+Merge-only 47ccb6e, [PR CI 46578582919](https://github.com/botsie02-lgtm/gaia/actions/runs/46578582919),
+422/422 passed, TypeScript and production build passed. Direct comparison
+of the 21 GAIA_RECOVERY_FULL/PAIR/SENSITIVITY JSON rows against reviewed
+PR CI 46566564529 found no field or state-digest differences.
+
+Compatibility/test revision 9906716, [PR CI 46578996209](https://github.com/botsie02-lgtm/gaia/actions/runs/46578996209):
+428/429 tests passed. The single failure was a new test's JavaScript
+loop variable shadowing (ReferenceError before executing contention),
+not an action or conservation assertion. Corrected only that fixture
+in bc71e5a. Build was skipped by the failing job. The complete 21
+water measurement rows including digests still matched the reviewed
+revision exactly; no changes to water baseline results, candidate
+results or sensitivity results.
+
+Actual mixed 100-tick matched-controller results, 14 individuals,
+seed42, initial hunger/thirst .95, 300 modeled seconds/tick, range 2,
+memory 32; 4 kg registered sucrose at (27,16), .125 kg dose, .25 kg
+digestive capacity, synthetic 1.6 hunger relief/kg; 20 kg water at
+the same tile, .5 kg dose/capacity, 1.6 thirst relief/kg. One individual
+starts at mandatory-rest energy threshold. No turnover, thermal or
+environmental phases. Actual paired replay digest equality, no fake
+relief or injected consumption in this population controller.
+
+| Metric | Observed |
+|---|---:|
+| Distinct feeders / committed feeds | 14 / 28 |
+| Distinct drinkers / committed drinks | 14 / 14 |
+| Actual hunger relief sum | 5.6 |
+| Actual thirst relief sum | 11.2 |
+| Food source / digestive kg | .5 / 3.5 |
+| Water source / body kg | 13 / 7 |
+| Food capacity-blocked agent-ticks | 1313 |
+| Water capacity-blocked agent-ticks | 1341 |
+| Mandatory rests / rejected actions (all kinds) | 12 / 8 |
+
+All per-material masses accounted exactly each tick; both independent
+sequence counters checked for every resolved action. No feed or food
+search when digestive capacity insufficient; no drink or water search
+when water capacity insufficient. The controlled one-agent mixed
+fixture committed drink sequence 1 and feed sequences 1,2; .5 kg water
+and .25 kg food retained with both capacity evaluations blocked for
+30 subsequent ticks. Zero-relief feed advanced the physical feeding
+sequence without a biological success count or survey reset.
+This verifies compatibility, not integrated candidate World behaviour
+or the elimination of deprivation. Seed7 distant still nine drinkers,
+first tick129, 3833 cumulative full-cargo agent-ticks, 93 deliveries;
+all 14 end at zero condition. Near all 14 drinkers, first tick54.
+Existing productivity/condition tradeoffs, no-source cost and long
+cargo-full runs remain; opt-in only.
