@@ -69,3 +69,17 @@ test('audit rejects forged receipt, missing owner, unrelated timing and physiolo
  const changed=structuredClone(after);changed.consumption.waterTurnover.individuals[0].throughMs++;
  assert.throws(()=>auditTurnoverBoundary(before,changed,s.registry,request,receipt),/turnover state/);
 });
+
+test('committed drinking survives a later failed turnover: partial-tick recovery must not replay drink',()=>{
+ const s=setup([water(.5),water(.125,'body-water:2')],[body(2,1)],[reg(2,375000)],[WASTE],Number.MAX_SAFE_INTEGER);
+ const d=drink(s,1);
+ assert.equal(d.receipt.massKg,.5);
+ const committed=capture(s);
+ loss(s,0,H,2,{},/./);
+ assert.deepEqual(capture(s),committed);
+ assert.equal(s.consumption.getWaterTurnover(2).throughMs,0);
+ assert.equal(s.consumption.getBody(2).lastSequence,1);
+ assert.equal(s.consumption.reservoirMassKg(2),.625);
+ drink(s,1,.5,2,{},/sequence/);
+ assert.deepEqual(capture(s),committed);
+});
