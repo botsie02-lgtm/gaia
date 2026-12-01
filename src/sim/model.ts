@@ -33,7 +33,12 @@ export interface WaterSource extends Readonly<Position> {
   readonly availableKg: number;
 }
 
+import type { DiscoveryState } from './agents/navigation/discovery.js';
+import type { SurveySelection } from './world-discovery.js';
+
 export interface Agent extends Position {
+  discoveryState?: DiscoveryState;
+  surveySelection?: SurveySelection;
   /** Independent physiological state; absent when biology is disabled. */
   biology?: BiologicalState;
   /** Sole retained commitment authority; absent outside motivated mode. */
@@ -84,6 +89,7 @@ export interface World {
   readonly drinking?: WorldDrinkingOptions;
   readonly waterTurnover?: WorldTurnoverConfig;
   readonly adaptive?: true;
+  readonly discovery?: true;
   readonly enhancedTick?: EnhancedTick;
   readonly waterSources?: readonly WaterSource[];
   readonly consumption?: PhysicalConsumption;

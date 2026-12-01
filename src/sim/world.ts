@@ -27,6 +27,7 @@ import { createDrinkingConfig, allocateWaterSources, initializeDrinking, individ
 import type { WorldDrinkingOptions } from './world-drinking.js';
 import { createWorldTurnover, initializeAdaptive, planAdaptive, preflightEnhancedTick } from './world-survival.js';
 import type { WorldTurnoverOptions } from './world-survival.js';
+import { initializeDiscovery, observeWorldDiscovery, selectSurvey } from './world-discovery.js';
 export type { ResolvedAction } from './world-biology.js';
 export const DEFAULT_TICK_DURATION_SECONDS = DEFAULT_THERMAL_CONFIG.tickDurationSeconds;
 
@@ -52,6 +53,7 @@ export interface WorldOptions {
   readonly drinking?: false | WorldDrinkingOptions;
   readonly waterTurnover?: false | WorldTurnoverOptions;
   readonly adaptive?: boolean;
+  readonly discovery?: boolean;
   /** Omit or false to preserve existing behavior; true uses scenario defaults. */
   readonly thermal?: boolean | Partial<ThermalConfig>;
   readonly resourceMode?: ResourceMode;
@@ -113,6 +115,9 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
   if (options.adaptive !== undefined && typeof options.adaptive !== 'boolean') throw new RangeError('Invalid adaptive option');
   const adaptive = options.adaptive === true;
   if (adaptive && agentMode !== 'motivated') throw new RangeError('Adaptive mode requires motivated policy');
+  if (options.discovery !== undefined && typeof options.discovery !== 'boolean') throw new RangeError('Invalid discovery option');
+  const discovery = options.discovery === true;
+  if (discovery && agentMode !== 'motivated') throw new RangeError('Discovery mode requires motivated policy');
   const waterTurnover = options.waterTurnover === undefined || options.waterTurnover === false ? undefined :
     createWorldTurnover(options.waterTurnover,tickDurationSeconds);
   if (waterTurnover && !drinking) throw new RangeError('Water turnover requires physical drinking');
@@ -128,7 +133,8 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
     ...(drinking ? { drinking } : {}),
     ...(waterTurnover ? {waterTurnover} : {}),
     ...(adaptive ? {adaptive:true as const} : {}),
-    ...(waterTurnover || adaptive ? {enhancedTick:{completedTick:0,phase:'ready' as const,agentId:null}} : {}),
+    ...(discovery ? {discovery:true as const} : {}),
+    ...(waterTurnover || adaptive || discovery ? {enhancedTick:{completedTick:0,phase:'ready' as const,agentId:null}} : {}),
     ...(motivationConfig ? { motivationConfig } : {}),
     seed,
     randomState: initialRandomState(seed),
@@ -179,6 +185,7 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
       }) } : {}),
     };
     if(adaptive) initializeAdaptive(agent);
+    if(discovery) initializeDiscovery(agent,{width,height});
     world.agents.push(agent);
   }
   // Allocate after agents so their existing IDs/parity (and decisions) stay unchanged.
@@ -200,6 +207,7 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
     enumerable: true, configurable: false, writable: false });
   if(waterTurnover) Object.defineProperty(world,'waterTurnover',{value:waterTurnover,enumerable:true});
   if(adaptive) Object.defineProperty(world,'adaptive',{value:true,enumerable:true});
+  if(discovery) Object.defineProperty(world,'discovery',{value:true,enumerable:true});
   if(world.enhancedTick) Object.defineProperty(world,'enhancedTick',{value:world.enhancedTick,enumerable:true});
   if (resourceMode === 'physical') initializePhysicalWorld(world);
   if (drinking) initializeDrinking(world);
@@ -432,6 +440,7 @@ function knowledgeTick(world: World): void {
     const observation = observeAgent(world, agent.id, { range: world.perceptionRange });
     const memory = agent.memory.update(observation);
     agent.observation = observation;
+    if(world.discovery) observeWorldDiscovery(agent,observation);
     const own = Object.freeze({ energy: agent.energy, resting: agent.resting, cargo: Object.freeze({ ...agent.cargo }) });
     const policy = Object.freeze({ width: world.width, height: world.height, cargoLimit: CARGO_LIMIT });
     if (world.agentMode === 'motivated') {
@@ -445,10 +454,11 @@ function knowledgeTick(world: World): void {
       if(world.adaptive) planAdaptive(world,agent,input);
       else {
         const result=decideMotivatedAgent(input,world.motivationConfig);
-        agent.decision=result.decision;
+        const survey = world.discovery ? selectSurvey(agent,input,result.selectedGoal,result.evaluations,result.decision) : null;
+        agent.decision=survey ?? result.decision;
         agent.goalState=result.nextState;
         agent.motivation=Object.freeze({desiredGoal:result.desiredGoal,selectedGoal:result.selectedGoal,
-          reason:result.reason,evaluations:result.evaluations});
+          reason:result.reason,evaluations:survey ? Object.freeze(result.evaluations.map(e=>e.goal===result.selectedGoal ? Object.freeze({...e,decision:survey}) : e)) : result.evaluations});
       }
     } else {
       agent.decision = decideAgent(observation, memory, own, policy);
