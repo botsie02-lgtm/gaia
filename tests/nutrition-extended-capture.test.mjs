@@ -1,2 +1,0 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {discoveryMatrix,measureDiscovery} from '../scripts/benchmark-nutrition.mjs';
-test('one-time extended seed7 discovery baseline',()=>{for(const [label,c] of discoveryMatrix(true)){const r=measureDiscovery(label,c);assert.equal(r.initial.totalMassKg,r.final.totalMassKg);}});

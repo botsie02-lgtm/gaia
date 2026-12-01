@@ -70,3 +70,21 @@ test('merged discovery 200-tick eight-mode baseline uses existing independent su
   assert.equal(r.initial.massByMaterialKg.water,r.final.potableWaterKg+r.final.bodyWaterKg+r.final.wasteWaterKg);
  }
 });
+
+test('cross-kind stale revisions reject without consuming either cursor; same sequence may retry',()=>{
+ const s=setup(undefined,undefined,undefined,turnover);
+ const staleDrink={expectedInventoryRevision:s.inventory.revision};
+ feed(s);
+ drink(s,staleDrink,/Stale/);
+ assert.equal(s.consumption.getBody(2).lastSequence,0);
+ drink(s);
+ const staleFood=feedRequest(s,{sequence:2});
+ loss(s,0,H);
+ feed(s,staleFood,/Stale/);
+ assert.equal(s.consumption.getNutrition(2).lastFeedingSequence,1);
+ feed(s,{sequence:2});
+ assert.equal(s.consumption.getBody(2).lastSequence,1);
+ assert.equal(s.consumption.getNutrition(2).lastFeedingSequence,2);
+ assert.equal(s.inventory.revision,4);
+ assert.equal(s.consumption.digestiveMassKg(2),.25);
+});
