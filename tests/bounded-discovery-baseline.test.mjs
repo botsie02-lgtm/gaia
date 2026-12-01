@@ -124,6 +124,18 @@ test('matched partial controllers compare bounded survey and ordinary arbitratio
   const before=controller(label,c,false),after=controller(label,c,true);
   console.log('GAIA_DISCOVERY_PAIR '+JSON.stringify({before,after}));
   if(label==='unavailable'||label==='below-dose')assert.equal(after.drinks,0);
+  if(label==='seed7-finite-near'){
+   assert.equal(before.drinking,14);assert.equal(after.drinking,14);
+  }
+  if(label==='seed7-finite-distant'){
+   assert.equal(before.discovered,1);assert.equal(before.remaining,6.5);
+   assert.ok(after.discovered>before.discovered&&after.drinking>before.drinking);
+   assert.ok(Math.min(...after.first.filter(t=>t!==null))<293);
+  }
+  if(label==='distant'){
+   assert.equal(before.search,2463);assert.equal(before.discovered,0);
+   assert.ok(after.discovered>0&&after.drinks>0);
+  }
   if(label==='zero-sight')assert.equal(after.replaced,0);
   if(label==='seed99-interior')assert.deepEqual(controller(label,c,true),after);
 
