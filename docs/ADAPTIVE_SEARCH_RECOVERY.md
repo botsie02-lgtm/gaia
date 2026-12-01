@@ -197,3 +197,129 @@ instead attribute following observation to the preceding real survey.
 Print GAIA_RECOVERY_PAIR and GAIA_RECOVERY_SENSITIVITY; report raw output
 and parameter sensitivity, including regressions. No biological survival
 claim from resource delivery or wider geographic coverage.
+
+## Measured candidate comparison
+
+Initial measured candidate 6898730: [CI 46565689944](https://github.com/botsie02-lgtm/gaia/actions/runs/46565689944),
+382/382 tests passed. The paired old controller exactly matches the full
+World seed7 near/distant AD principal metrics (drinks, geographic coverage,
+cargo, blocked search, rest, delivery and condition). For other rows it
+is still a matched partial controller, not a full World implementation.
+Source positions use the original scenario builders. Seed42 and seed19
+distant cases are additional evaluation cases, not a blinded holdout:
+seed42 distant was previously measured by the discovery specialist.
+Seed42 unavailable has no drinking enabled; exhaustion starts with 1.25 kg
+and ends with .25 kg below dose. Seed7 near consumes all 7 kg in both arms.
+The demo uses 40 ticks, 60 seconds/tick, memory 512 by default; other
+configuration as in original builders, except thermal disabled for both
+partial-controller arms. All runs 14 agents. No physiological relief
+without actual consumption. All arrows existing AD -> candidate.
+
+| Scenario (ticks) | Drinkers | Commits | Actual relief sum | First drink | Union sight | Individual sight | Source kg remaining |
+|---|---|---|---|---|---|---|---|
+| seed7-finite-near (1000) | 14→14 | 14→14 | 5.753333→5.753333 | 54→54 | 1455→1768 | 9961→21095 | 0→0 |
+| seed7-finite-distant (1000) | 0→9 | 0→9 | 0→7.200000 | —→129 | 1489→1768 | 10523→21260 | 7→2.500000 |
+| distant (200) | 0→2 | 0→3 | 0→1.806667 | —→43 | 1020→1723 | 4017→8358 | 20→18.500000 |
+| 99-interior (300) | 2→9 | 3→12 | 1.806667→8.640000 | 123→67 | 1175→1744 | 5091→11575 | 5.500000→1 |
+| 2026-distant (300) | 0→2 | 0→2 | 0→1.600000 | —→43 | 1413→1742 | 5916→11913 | 7→6 |
+| 42-held-out (300) | 0→2 | 0→3 | 0→1.806667 | —→44 | 1310→1731 | 5942→11549 | 7→5.500000 |
+| 19-held-out (300) | 0→2 | 0→3 | 0→1.806667 | —→44 | 1372→1719 | 5861→11686 | 7→5.500000 |
+| unavailable (300) | 0→0 | 0→0 | 0→0 | —→— | 1310→1744 | 5942→11850 | —→— |
+| exhaustion (200) | 2→2 | 2→2 | 1.600000→1.600000 | 1→1 | 1524→1768 | 9468→14437 | 0.250000→0.250000 |
+| demo (40) | 14→14 | 14→14 | 11.200000→11.200000 | 1→1 | 199→199 | 1512→1512 | 13→13 |
+
+| Scenario | All moves / revisits | Search-only moves / no-new-sight | Full cargo ticks / max run | Delivered | Voluntary / mandatory rest |
+|---|---|---|---|---|---|
+| seed7-finite-near | 8612→11359 / 4048→2802 | 5026→10020 / 3207→4521 | 10529→3575 / 802→877 | 208→117 | 5033→1681 / 0→761 |
+| seed7-finite-distant | 8677→11465 / 3941→2680 | 5375→10541 / 3343→4759 | 11225→3833 / 740→874 | 187→93 | 5026→1695 / 0→689 |
+| distant | 1919→2352 / 705→195 | 1232→2243 / 425→321 | 2097→185 / 176→108 | 51→7 | 782→292 / 0→137 |
+| 99-interior | 2751→3379 / 989→288 | 1771→3279 / 745→515 | 3059→459 / 266→151 | 59→6 | 1327→648 / 0→144 |
+| 2026-distant | 2711→3577 / 792→260 | 1792→3517 / 616→535 | 2996→494 / 249→248 | 78→0 | 1345→423 / 0→192 |
+| 42-held-out | 2774→3532 / 882→255 | 1787→3429 / 614→608 | 3486→418 / 284→232 | 35→6 | 1328→471 / 12→180 |
+| 19-held-out | 2744→3521 / 846→301 | 1792→3416 / 635→609 | 3099→403 / 271→210 | 55→9 | 1338→465 / 0→192 |
+| unavailable | 2774→3582 / 882→259 | 1787→3582 / 614→614 | 3486→0 / 284→0 | 35→0 | 1328→414 / 12→204 |
+| exhaustion | 1932→2357 / 509→394 | 1145→2224 / 392→611 | 1800→322 / 185→140 | 57→15 | 727→245 / 24→168 |
+| demo | 492→492 / 54→54 | 10→10 / 0→0 | 160→160 / 16→16 | 13→13 | 0→0 / 0→0 |
+
+| Scenario | Blocked search ticks | Final mean condition | Final zero-condition agents | Zero-condition agent-ticks |
+|---|---|---|---|---|
+| seed7-finite-near | 6771→1185 | 0→0 | 14→14 | 8085→8346 |
+| seed7-finite-distant | 7247→1246 | 0→0 | 14→14 | 8750→8764 |
+| distant | 1568→218 | 0.301875→0.332166 | 0→0 | 0→0 |
+| 99-interior | 2357→354 | 0.028634→0.146726 | 12→7 | 264→246 |
+| 2026-distant | 2408→390 | 0→0.025139 | 14→12 | 308→414 |
+| 42-held-out | 2401→378 | 0→0.036101 | 14→12 | 308→418 |
+| 19-held-out | 2408→372 | 0→0.036163 | 14→12 | 308→423 |
+| unavailable | 2401→414 | 0→0 | 14→14 | 308→488 |
+| exhaustion | 1445→246 | 0.352015→0.326008 | 0→0 | 0→0 |
+| demo | 0→0 | 0.998576→0.998576 | 0→0 | 0→0 |
+
+Seed7 distant recovery target reached (nine drinkers by tick 1000, first
+tick129; eight drinkers in discovery-only full World). Nearby target
+preserved (all 14, first tick54, identical relief); original accessible
+demo all 14, same first drink and final condition. Seed12345 target met
+(first tick43). Seed99 and 2026 improve final mean condition and drinkers.
+However final zero-condition count for seed7 remains 14. The near
+zero-condition agent-ticks increase 8085->8346 and distant 8750->8764,
+the maximum consecutive cargo run rises despite fewer saturated agent-ticks,
+and deliveries fall 208->117 and 187->93. Seed2026 and held-out cases
+have more zero-condition agent-ticks despite fewer final zero-condition
+individuals. Exhaustion mean condition falls .352015->.326008; unavailable
+zero-condition agent-ticks rise 308->488 with no delivery. No-source
+survey work costs effort and time, even when geographically novel.
+These tradeoffs are not evidence of better universal survival. The
+candidate reduces avoidable cargo acquisition as well as occasionally
+unloading: reduced saturation alone does not demonstrate a better
+return planner. In particular seed7 distant still has 3833 saturated
+agent-ticks and a long 874-tick run, versus discovery-only 3707/928.
+Do not enable by default.
+
+The actual candidate progress counters for seed7 distant are 5895 novel
+sight, 4422 approach-only, 216 no-credit successful surveys. One final
+movement may not yet have a following observation, and rejections do not
+produce a completed-survey stamp. This is approximate bounded evidence,
+not exact distinct tile count or need satisfaction. Population coverage
+of 1768 (all grid coordinates) does not imply every individual saw all
+tiles, or found a source. All actual movement revisits fall 3941->2680,
+but absolute search-only revisits increase 2122->2409 because survey
+effort nearly doubles. Search no-new-sight fraction falls 3343/5375
+to 4759/10541.
+
+### Parameter sensitivity (seed7 distant, same partial controller)
+
+Default settings chosen against generic discovery horizon/stagnation,
+not hidden source coordinates. Each variant changes the named settings,
+not the physical setup. This is a single-seed sensitivity study, not
+a factorial causal decomposition or a selection of the maximum-drinker
+configuration. No-switch-margin produced more drinks but has not been
+evaluated across the other seeds; retain original margin default.
+
+| Variant | Drinkers / first | Relief | Union | Search / blocked | Full cargo | Delivered | Voluntary / mandatory rest | Persist |
+|---|---|---|---|---|---|---|---|---|
+| default | 9 / 129 | 7.200000 | 1768 | 10541 / 1246 | 3833 | 93 | 1695 / 689 | 530 |
+| short-budget | 1 / 329 | 0.800000 | 1766 | 5163 / 7659 | 750 | 110 | 5043 / 0 | 2833 |
+| no-progress-credit | 5 / 177 | 4 | 1768 | 7197 / 5329 | 2481 | 117 | 4956 / 0 | 1912 |
+| no-cargo-recovery | 9 / 129 | 7.200000 | 1768 | 10611 / 1253 | 4642 | 84 | 1768 / 612 | 534 |
+| no-switch-margin | 11 / 125 | 8.800000 | 1768 | 10512 / 1209 | 2210 | 96 | 1724 / 708 | 2 |
+| higher-rest-cost | 9 / 126 | 7.200000 | 1766 | 10527 / 1221 | 3488 | 104 | 1442 / 888 | 251 |
+
+Short budget uses 8 attempts/12-tick pause; this changes two parameters
+together and is not identical to AD. No-progress-credit disables
+stagnation resets (coverage still measured). No-cargo-recovery removes
+both collection defer and return boost. No-switch-margin sets margin
+0 (stable equal-score ties can still persist). Higher-rest-cost uses
+.15 vs .02; it is a utility sensitivity, not changed physiology.
+Longer survey horizon and meaningful geographic credit strongly affect
+discovery timing and opportunity. Cargo changes improve saturation but
+did not change drinkers in this arm. Lower commitment margin can improve
+discovery for this seed, but does not establish a universally better
+margin. Rest cost shifts actual rest allocation and cargo/production
+without changing count of drinkers in this arm. All variants still
+finish 14/14 at zero condition. The candidate is not guaranteed to
+outperform original discovery-only, especially in unavailable scenarios.
+
+Reproduce with npm ci, npm test, npm run build (build includes
+tsc --noEmit). For focused execution after npx tsc -p tsconfig.sim.json:
+`node --test tests/adaptive-search-recovery-baseline.test.mjs`.
+Raw CI rows include rejected actions, desired water, progress counters,
+all move/revisit categories, final cargo and remaining water.
