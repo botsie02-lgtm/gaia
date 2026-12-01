@@ -58,9 +58,11 @@ function likelySeen(bits: readonly number[],p: Point): boolean {
 function sector(p: Point,g: DiscoveryGeometry): number {
   return Math.min(7,Math.floor(p.y/g.height*8))*8+Math.min(7,Math.floor(p.x/g.width*8));
 }
-function center(s: number,g: DiscoveryGeometry): Point {
-  return {x:Math.min(g.width-1,Math.floor((s%8+.5)*g.width/8)),
-    y:Math.min(g.height-1,Math.floor((Math.floor(s/8)+.5)*g.height/8))};
+/** Uniform survey lattice spans the full public geometry, including edges.
+ * This is not a passability map and its points do not imply resources. */
+function waypoint(s: number,g: DiscoveryGeometry): Point {
+  return {x:Math.round((s%8)*(g.width-1)/7),
+    y:Math.round(Math.floor(s/8)*(g.height-1)/7)};
 }
 function sectorArea(s: number,g: DiscoveryGeometry): number {
   const x=s%8,y=Math.floor(s/8);
@@ -123,10 +125,10 @@ export function observeDiscovery(previous: DiscoveryState,o: Observation): Disco
   let target=s.target,targetAge=s.targetAge,bestDistance=s.bestDistance,stagnant=s.stagnant;
   if(target!==null&&moved){
     targetAge=Math.min(64,targetAge+1);
-    const d=distance(o.observer,center(target,s));
+    const d=distance(o.observer,waypoint(target,s));
     if(d<bestDistance){bestDistance=d;stagnant=0;}else stagnant=Math.min(16,stagnant+1);
   }
-  if(target!==null&&(distance(o.observer,center(target,s))<=1||targetAge>=64||stagnant>=16)){
+  if(target!==null&&(o.terrain.some(p=>key(p)===key(waypoint(target!,s)))||targetAge>=64||stagnant>=16)){
     target=null;targetAge=0;bestDistance=0;stagnant=0;
   }
   return Object.freeze({...s,tick:o.tick,lastPosition:point(o.observer),seen:freezeArray(seen),
@@ -159,20 +161,24 @@ export function planDiscovery(o:Observation,m:MemorySnapshot,state:DiscoveryStat
   if(queue.length===1||o.range===0)return Object.freeze({decision:null,nextState:s,estimatedNewEdges:0});
   let next=s;
   if(s.target===null){
-    const candidates=Array.from({length:SECTORS},(_,i)=>i).filter(i=>distance(center(i,s),o.observer)>1);
+    const visible=new Set(o.terrain.map(key));
+    const candidates=Array.from({length:SECTORS},(_,i)=>i).filter(i=>!visible.has(key(waypoint(i,s))));
     if(!candidates.length)return Object.freeze({decision:null,nextState:s,estimatedNewEdges:0});
     // Prefer unsurveyed sectors and diversified long transects. Ties are
     // individual-ID dependent, never derived from source positions or seed.
-    const score=(i:number):number=>100*Math.min(1,s.coverage[i]!/sectorArea(i,s))+
-      14*s.attempts[i]!-0.35*distance(o.observer,center(i,s))+
-      24*(mix(Math.imul(s.observerId,0x9e3779b1)^i)%1000)/1000;
+    const score=(i:number):number=>{
+      const p=waypoint(i,s),region=sector(p,s);
+      return 100*Math.min(1,s.coverage[region]!/sectorArea(region,s))+
+        (likelySeen(s.seen,p)?60:0)+18*s.attempts[i]!-0.45*distance(o.observer,p)+
+        24*(mix(Math.imul(s.observerId,0x9e3779b1)^i)%1000)/1000;
+    };
     candidates.sort((a,b)=>score(a)-score(b)||a-b);
     const target=candidates[0]!,attempts=[...s.attempts];
     attempts[target]=Math.min(255,attempts[target]!+1);
     next=Object.freeze({...s,target,attempts:freezeArray(attempts),
-      targetAge:0,bestDistance:distance(o.observer,center(target,s)),stagnant:0});
+      targetAge:0,bestDistance:distance(o.observer,waypoint(target,s)),stagnant:0});
   }
-  const goal=center(next.target!,s);
+  const goal=waypoint(next.target!,s);
   const gain=(p:Point):number=>neighbors(p).filter(n=>inside(n,s)&&!terrain.has(key(n))&&!likelySeen(s.seen,n)).length;
   const visit=(p:Point):number=>Math.min(16,s.visits[hash(p)%VISITS]!);
   const score=(r:Route):number=>3*distance(r.p,goal)+.8*r.length+
