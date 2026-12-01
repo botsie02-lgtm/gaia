@@ -228,3 +228,137 @@ controller integration should not hide it. No changes to production
 authority or independent QA; no memory or speed threshold. Large populations,
 shared waste owner contention, extreme quantities and future waste chemistry
 require separate measurements.
+
+## Measured capture (2026-12-01)
+
+Implementation/profile head 169162b2875ec0b2d710b5d50b940297e8b52130,
+[CI 46561051184](https://github.com/botsie02-lgtm/gaia/actions/runs/46561051184):
+352/352 tests passed, zero failures/skips, TypeScript and Vite build
+passed. Checkout af0651a merges that head into exactly 0793fc57.
+Linux runner, Node v22.23.5. The two expensive capture tests are removed
+from default CI after measurement; run the same unchanged profile script
+directly to reproduce both. The exact baseline and five focused
+consolidation/continuation regressions remain in normal CI.
+
+### Standalone first hour
+
+Raw production median 19.651 ms; profiled production median 25.652 ms;
+independent audited run 3039.083 ms. Identical final paired-state hashes.
+All 3600 adjacent independent QA checks passed; compensated final energy
+difference zero. Timing categories are separately summarized medians;
+they need not sum to total, and instrumentation has overhead.
+
+| Bucket | Count | Total ms | Mean interval us | Inside transact ms | Owner lookup ms | Waste lookup ms | Outside transact ms | Residual ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Positive | 126 | 1.884 | 14.955 | 1.014 | .441 | .378 | .871 | .488 |
+| Zero | 3474 | 23.414 | 6.740 | 0 | 13.447 | 11.130 | 23.414 | 9.967 |
+
+Positive intervals: 252 body-owner and 126 waste-owner queries; 252
+inventory operations (126 split+transfer commits). Zero intervals: 6948
+body and 3474 waste queries, zero transactions. Zero intervals account
+for about 92.6% of measured individual-call elapsed time in this profile.
+No change to modeled rates/times or numerical resolution is proposed.
+
+### Explicit compaction and second hour
+
+127 -> 2 live samples (body 1 unchanged, waste 126 -> 1), 125 pairs in
+7 batches, 3.386 ms single measured compaction (registration validation
+included). Revision 126 -> 133, cursor 128 -> 253. Exact owner/material/
+phase/temperature mass and unchanged physiological/carry/sequence state.
+Both restored authorities continue another 3600 exact one-second intervals
+with the same loss .123046875 kg, carry 3023769600000 and 126 positive /
+3474 zero intervals. Compaction only changes waste representation,
+allocation IDs and revision.
+
+| Microbenchmark (counts above) | Before ms | After ms |
+|---|---:|---:|
+| Body lookup x2000 | .576 | .466 |
+| Waste lookup x2000 | 16.310 | .459 |
+| Waste projection x2000 | 24.206 | 1.752 |
+| Inventory snapshot x200 | .981 | .145 |
+| Consumption snapshot x200 | 2.805 | .562 |
+| Fixed paired JSON serialization x200 | 17.876 | 1.333 |
+
+Serialized paired snapshot: 15938 -> 793 bytes (95.0% smaller; this is
+not JS heap). Production-only second-hour medians 73.520 -> 33.404 ms
+(54.6% lower, excluding the preceding compaction). Profiled second-hour
+medians 75.996 -> 37.506 ms. Sample count 127 -> 253 vs 2 -> 128,
+revision 126 -> 252 vs 133 -> 259. Both had 126 actual positive transfers,
+252 inventory operations, and identical body, source and waste material
+partitions at final boundary.
+
+| Second-hour bucket | Mean interval us uncompact -> compact | Total ms uncompact -> compact | Waste lookup ms uncompact -> compact | Transact ms uncompact -> compact | Residual ms uncompact -> compact |
+|---|---:|---:|---:|---:|---:|
+| Positive | 28.619 -> 17.495 | 3.606 -> 2.204 | 1.467 -> .551 | .767 -> .683 | 1.233 -> .685 |
+| Zero | 20.719 -> 9.976 | 71.976 -> 34.658 | 41.939 -> 15.502 | 0 -> 0 | 27.174 -> 16.257 |
+
+Process-wide heapUsed bytes (not retained-size measurements):
+compaction+clone single observation 8410432 -> 9095304; second-hour
+raw uncompact median 10217328 -> 11891408, compact median
+10060312 -> 11522944. Snapshot retention in the harness, JIT, and
+uncontrolled GC confound any isolated memory savings. No claim of
+decreased retained heap or exact per-sample byte saving.
+
+### Complete World comparisons
+
+| Fixture / turnover | Final samples (body/waste) | Revision | Positive/zero | Drinks | Source/body/waste kg |
+|---|---:|---:|---:|---:|---|
+| demo off | 186 (14/0) | 60 | 0/0 | 14 | 13/7/0 |
+| demo on | 713 (14/527) | 587 | 527/33 | 14 | 13/2.615234375/4.384765625 |
+| repeat off | 137 (1/0) | 1 | 0/0 | 1 | 1.5/.5/0 |
+| repeat on | 139 (0/4) | 8 | 4/836 | 4 | 0/0/2 |
+
+All start with 136 samples; zero body/waste initially. Compensated final
+energy discrepancy zero and exact per-material mass in every arm.
+Enabled turnover changes consumption opportunity in the repeated
+scenario; do not treat these arms as equivalent simulations.
+
+| Fixture / turnover | Raw median ms | 20 World snapshots ms | JSON bytes | HeapUsed bytes before -> after (median) |
+|---|---:|---:|---:|---:|
+| demo off | 265.861 | 71.272 | 333935 | 20515168 -> 29444616 |
+| demo on | 317.298 | 108.811 | 678569 | 29113760 -> 25815960 |
+| repeat off | 105.654 | 25.254 | 95766 | 41436504 -> 28971320 |
+| repeat on | 108.657 | 27.957 | 106059 | 39046272 -> 30929320 |
+
+Demo on separately instrumented single run: 275.053 ms step loop,
+11.695 ms inside actual turnover calls (positive 11.377, zero .317).
+Hourly repeat on: 108.699 ms step loop, 2.886 ms inside actual turnover
+calls (positive .049, zero 2.837). These are not additive decompositions
+of the median raw timing. The independently audited demo on took
+27040.261 ms, of which 26746.520 ms was measured around registry
+construction, adjacent captures and audit calls; 29.204 ms inside
+actual turnover. Complete World digest matches the raw and
+instrumented enabled demo exactly. This audit intentionally performs
+full indexed-owner and snapshot reconstruction per interval: do not
+attribute its costs to production turnover. No extrapolated throughput
+or survival claim.
+
+### Continuation evidence
+
+Standalone tests check every actual adjacent drinking/loss receipt after
+explicit compaction against the existing independent auditor and compare
+ordered pre-call source selections (two temperatures, 12/42 C), biological
+state, timing/carry, mass partitions, and paired snapshot continuation.
+A stale revision and replayed interval/sequence are rejected, including
+at fresh revision. Reserved sample exclusions, incompatible temperatures,
+separate waste owners, non-waste target rejection, allocation exhaustion,
+injected commit rejection and no-op requests leave appropriate paired
+boundaries unchanged. The separate compaction observer independently
+reconstructs all lineage from actual before/after inventory and verifies
+mass/energy and immutable timing/physiology. Five focused tests pass.
+
+The complete repeated World fixture explicitly compacts only the first
+agent's waste at completed tick 2, then advances both matched Worlds
+through tick 60; subsequent drinking sequences [3,4] match, all actual
+turnover receipts match after normalizing revision/allocated ID and
+checking ordered source selection, final waste 2 kg in both. Final
+live samples 139 -> 138, waste samples 4 -> 3, revisions 8 -> 9.
+The historical event ledger and other live physical identities are
+unchanged by the explicit compaction boundary; the full snapshots
+intentionally differ. This is a measured isolated schedule, not
+a promise that future geometry/thermal/waste treatment permits it.
+
+No production files are modified. Explicit implementation of a
+privileged maintenance scheduler, cross-owner budget/permission policy
+and integrated independent lineage audit remains a separate Architecture
+assignment.
