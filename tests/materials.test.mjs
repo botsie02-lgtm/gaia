@@ -23,7 +23,7 @@ test('catalog contains stable IDs, positive SI properties and explicit data qual
     assert.ok(Object.isFrozen(material));
     assert.ok(Number.isFinite(material.densityKgPerM3) && material.densityKgPerM3 > 0);
     assert.ok(Number.isFinite(material.specificHeatJPerKgK) && material.specificHeatJPerKgK > 0);
-    assert.equal(material.dataQuality, id === 'water' ? 'reference' : 'approximation');
+    assert.equal(material.dataQuality, id === 'water' || id === 'sucrose' ? 'reference' : 'approximation');
     assert.equal(material.phase, id === 'water' ? 'liquid' : 'solid');
     assert.equal(material.combustible, id === 'wood' || id === 'charcoal' || id === 'sucrose');
     assert.ok(material.dataNotes.length > 0);
