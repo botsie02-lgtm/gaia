@@ -395,7 +395,7 @@ test('contested final food dose with mixed water preserves actual per-agent sequ
   feeding:{...foodConfig,sources:[{...foodSource,massKg:.125}]}});
  const [a,b]=w.agents,s=w.foodSources[0],c=w.consumption;
  const fixtures=[a,b].map(a=>({w,a,state:createSearchRecoveryState(a.id),d:createDiscoveryState(a.id,w)}));
- for(const a of [a,b])place(a,s);
+ for(const individual of [a,b])place(individual,s);
  const initial=totals(w);w.tick=1;
  const plans=fixtures.map(f=>{const input=inputFor(w,f.a);f.d=observeDiscovery(f.d,input.observation);
   const p=decideSearchRecovery(input,f.state,f.d);f.d=p.discoveryState;return p;});
