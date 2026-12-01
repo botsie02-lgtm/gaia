@@ -80,7 +80,7 @@ export function inspectNutritionBoundary(state:ConsumptionBoundary,registry:Nutr
  const partition=(m:'sucrose'|'water',r:NutritionOwnerRole)=>sum(i.samples.filter(s=>s.materialId===m&&roles.get(s.ownerId)!.includes(r)).map(s=>s.massKg));
  const foodSourceKg=partition('sucrose','food-source'),digestiveKg=partition('sucrose','digestive-food'),potableKg=partition('water','potable-source'),
  bodyKg=partition('water','body-water'),wasteKg=partition('water','waste-water');
- return {massByMaterialKg,totalMassKg:sum(Object.values(massByMaterialKg)),sensibleEnergyJ:sum(i.samples.map(s=>s.massKg*cp[s.materialId]*(s.temperatureC+273.15))),
+ return {massByMaterialKg,totalMassKg:sum(Object.values(massByMaterialKg)),sensibleEnergyJ:sum(i.samples.map(s=>s.massKg*cp[s.materialId as keyof typeof cp]*(s.temperatureC+273.15))),
   foodSourceKg,digestiveKg,unrelatedSucroseKg:sum(i.samples.filter(s=>s.materialId==='sucrose'&&!roles.get(s.ownerId)!.some(r=>r==='food-source'||r==='digestive-food')).map(s=>s.massKg)),
   potableKg,bodyKg,wasteKg,unrelatedWaterKg:sum(i.samples.filter(s=>s.materialId==='water'&&!roles.get(s.ownerId)!.some(r=>r==='potable-source'||r==='body-water'||r==='waste-water')).map(s=>s.massKg)),
   grossReferenceJ:massByMaterialKg.sucrose*16490000,dietaryReferenceJ:massByMaterialKg.sucrose*16000000,samples:i.samples.length,revision:i.revision};
