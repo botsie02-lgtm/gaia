@@ -46,6 +46,9 @@ export interface AdaptiveState {
   readonly evidence: readonly GoalEvidence[];
   readonly sources: readonly SourceEvidence[];
   readonly hadCapacity: boolean | null;
+  readonly searchStreak: number;
+  readonly searchRetryAt: number;
+  readonly lastSearchTick: number;
   readonly pending: Pending | null;
 }
 /** Controller projects only the individual's actual receipt, never global history.
@@ -95,13 +98,15 @@ function blank(g: Goal): GoalEvidence {
 export function createAdaptiveState(observerId: number, tick = 0): AdaptiveState {
   return restoreAdaptiveState({ version: 1, observerId, lastTick: tick,
     commitment: { version: 1, observerId, lastTick: tick, goal: null, sinceTick: tick },
-    evidence: GOALS.map(blank), sources: [], hadCapacity: null, pending: null });
+    evidence: GOALS.map(blank), sources: [], hadCapacity: null, searchStreak:0, searchRetryAt:0, lastSearchTick:tick, pending: null });
 }
 /** Validate and detach trusted save data. No physical receipt authentication. */
 export function restoreAdaptiveState(value: unknown): AdaptiveState {
   obj(value);
-  const { version, observerId, lastTick, hadCapacity } = value;
+  const { version, observerId, lastTick, hadCapacity, searchStreak, searchRetryAt, lastSearchTick } = value;
   int(observerId, 1); int(lastTick);
+  int(searchStreak,0,SEARCH_BUDGET); int(searchRetryAt); int(lastSearchTick,0,lastTick);
+  if (searchRetryAt > future(lastTick, RETRY_TICKS)) throw new RangeError('Invalid shared search retry');
   if (version !== 1 || (hadCapacity !== null && typeof hadCapacity !== 'boolean'))
     throw new TypeError('Invalid adaptive version or capacity flag');
   const commitment = restoreGoalState(value.commitment);
@@ -143,7 +148,7 @@ export function restoreAdaptiveState(value: unknown): AdaptiveState {
     pending = Object.freeze({ goal:g, kind:k, targetId, sequence, search });
   }
   return Object.freeze({ version:1, observerId,lastTick,commitment,
-    evidence:Object.freeze(evidence), sources:Object.freeze(sources), hadCapacity,pending });
+    evidence:Object.freeze(evidence), sources:Object.freeze(sources), hadCapacity,searchStreak,searchRetryAt,lastSearchTick,pending });
 }
 
 /** Exactly one feedback application per planned tick in a linear state chain. */
@@ -179,7 +184,15 @@ export function resolveAdaptiveFeedback(state: AdaptiveState, feedback: Adaptive
   });
   const sources = s.sources.map(x => failed && p.kind === 'drink' && x.id === p.targetId ?
     { ...x, retryAt:future(s.lastTick,REJECT_TICKS) } : x);
-  return restoreAdaptiveState({ ...s, evidence, sources, pending:null });
+  // Food and water generic exploration use the same frontier planner. Count
+  // that shared no-relief effort once, regardless of which motive named it.
+  const searching = p.search && feedback.actual !== 'rest';
+  const shared = searching ? s.searchStreak + 1 : s.searchStreak;
+  const pause = searching && shared >= SEARCH_BUDGET;
+  return restoreAdaptiveState({ ...s, evidence, sources,
+    searchStreak:pause ? 0 : shared,
+    searchRetryAt:pause ? future(s.lastTick,RETRY_TICKS) : s.searchRetryAt,
+    lastSearchTick:searching ? s.lastTick : s.lastSearchTick, pending:null });
 }
 
 /** Explicit opt-in; default decideMotivatedAgent is unchanged.
@@ -222,16 +235,20 @@ export function decideAdaptiveAgent(input: MotivationInput, previous: AdaptiveSt
     observation:{ ...o, ...(o.waterSources ? { waterSources:o.waterSources.filter(v => !excluded.has(v.id)) } : {}) },
     memory:{ ...input.memory, entries:input.memory.entries.filter(e =>
       e.value.kind !== 'water-source' || !excluded.has(e.value.id)) } },c) : raw;
+  const resetSearch = o.tick-s.lastSearchTick >= RETRY_TICKS && s.searchRetryAt <= o.tick;
+  const searchStreak = resetSearch ? 0 : s.searchStreak;
+  const searchRetryAt = resetSearch ? 0 : s.searchRetryAt;
   const evaluations = base.evaluations.map((e): AdaptiveEvaluation => {
     const ev = evidence.find(x => x.goal === e.goal)!;
     const directDrink = e.decision?.action.kind === 'drink';
-    const cooling = ev.retryAt > o.tick && !directDrink;
+    const retryAt = Math.max(ev.retryAt, e.feasibility === 'search-only' ? searchRetryAt : 0);
+    const cooling = retryAt > o.tick && !directDrink;
     // Unknown search and repeated rejection lose utility as evidence accumulates,
     // not as biological urgency decreases. Direct known consumption stays viable.
-    const progressPenalty = directDrink ? 0 : Math.min(.24, ev.streak * .03);
+    const progressPenalty = directDrink ? 0 : Math.min(.24, Math.max(ev.streak, e.feasibility === 'search-only' ? searchStreak : 0) * .03);
     return Object.freeze({ goal:e.goal, baseScore:e.score, progressPenalty,
       score:e.score === null || cooling ? null : e.score-progressPenalty,
-      blockedUntil:cooling ? ev.retryAt : null });
+      blockedUntil:cooling ? retryAt : null });
   });
   const eligible = evaluations.filter(e => e.score !== null && e.score > 0)
     .sort((a,b) => b.score!-a.score!);
@@ -257,7 +274,7 @@ export function decideAdaptiveAgent(input: MotivationInput, previous: AdaptiveSt
   const pending: Pending = { goal:selected,kind:decision.action.kind,targetId:chosen?.targetId ?? null,
     sequence:decision.action.kind === 'drink' ? decision.action.sequence : null,search:chosen?.feasibility === 'search-only' };
   const nextState = restoreAdaptiveState({ ...s,lastTick:o.tick,commitment,evidence,sources,
-    hadCapacity:capacity,pending });
+    hadCapacity:capacity,searchStreak,searchRetryAt,pending });
   return Object.freeze({ base,desiredGoal:raw.desiredGoal,selectedGoal:selected,decision,
     evaluations:Object.freeze(evaluations),nextState,reason });
 }
