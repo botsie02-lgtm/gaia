@@ -4,6 +4,9 @@ import { createResourceConverter } from '../physics/index.js';
 import type { ResourceCalibration } from '../physics/index.js';
 import { sensibleEnergyJ, stepThermalContact } from '../thermal/index.js';
 import type { ThermalContact } from '../thermal/index.js';
+import { referenceAccount, stageReferenceOxidation } from '../chemistry/physical-oxidation.js';
+import type { CarbonOxidationRequest, ReferenceChemistryConfig, ReferenceChemistryAccount,
+  ReferenceOxidationStage } from '../chemistry/physical-oxidation.js';
 
 /** World-scoped monotonic ID. Owner IDs are caller-defined, namespaced strings. */
 export type SampleId = number;
@@ -26,6 +29,7 @@ export interface InventorySnapshot {
   readonly revision: number;
   readonly nextSampleId: SampleId;
   readonly samples: readonly PersistentSample[];
+  readonly referenceChemistry?: ReferenceChemistryAccount;
 }
 export type InventoryOperation =
   | { readonly kind: 'transfer'; readonly sampleId: SampleId; readonly fromOwnerId: OwnerId; readonly toOwnerId: OwnerId }
@@ -33,6 +37,14 @@ export type InventoryOperation =
   | { readonly kind: 'combine'; readonly a: SampleId; readonly b: SampleId }
   | { readonly kind: 'heat'; readonly a: SampleId; readonly b: SampleId; readonly contact: ThermalContact };
 
+export interface CarbonOxidationReceipt extends ReferenceOxidationStage {
+  readonly revision: number;
+  readonly product: PersistentSample;
+  readonly createdIds: readonly SampleId[];
+  readonly retiredIds: readonly SampleId[];
+  /** Diagnostic only: old absolute-zero cp bookkeeping changes with identity. */
+  readonly legacySensibleEnergyChangeJ: number;
+}
 export interface HeatReceipt {
   readonly a: SampleId;
   readonly b: SampleId;
@@ -86,7 +98,7 @@ function resolvedMass(actual: number, requested: number): void {
  * One authoritative registry per simulation world. Owners are views of this
  * registry, not independent stockpiles. Mutation is only via a synchronous,
  * revision-checked, all-or-nothing transaction. No creation after bootstrap
- * except by splitting/combining existing material.
+ * except by splitting/combining or explicitly authorized reference oxidation.
  */
 export class PhysicalInventory {
   #samples = new Map<SampleId, PersistentSample>();
@@ -94,6 +106,7 @@ export class PhysicalInventory {
   #ownerSamples = new Map<OwnerId, Set<SampleId>>();
   #nextSampleId = 1;
   #revision = 0;
+  #referenceChemistry?: ReferenceChemistryAccount;
   private constructor() {}
 
   /** Publish validated final records only, after the entire transaction stages.
@@ -120,9 +133,10 @@ export class PhysicalInventory {
     }
   }
 
-  static initialize(samples: readonly OwnedMaterial[] = []): PhysicalInventory {
+  static initialize(samples: readonly OwnedMaterial[] = [], chemistry?: ReferenceChemistryConfig): PhysicalInventory {
     if (!Array.isArray(samples)) throw new TypeError('Expected initial samples');
     const store = new PhysicalInventory();
+    if (chemistry !== undefined) store.#referenceChemistry = referenceAccount(chemistry, 0);
     for (const sample of samples) {
       const id = store.#nextSampleId;
       integer(id + 1, 1);
@@ -158,6 +172,11 @@ export class PhysicalInventory {
       }
       store.#publish(copy.sampleId, copy);
     }
+    if (snapshot.referenceChemistry !== undefined) {
+      const account = referenceAccount(snapshot.referenceChemistry, snapshot.referenceChemistry.receivedJ);
+      if (snapshot.revision === 0 && account.receivedJ !== 0) throw new RangeError('Unbacked reference heat at bootstrap');
+      store.#referenceChemistry = account;
+    }
     store.#revision = snapshot.revision;
     store.#nextSampleId = snapshot.nextSampleId;
     return store;
@@ -180,7 +199,59 @@ export class PhysicalInventory {
     return Object.freeze({
       version: 1, revision: this.#revision, nextSampleId: this.#nextSampleId,
       samples: Object.freeze([...this.#samples.values()].sort((a, b) => a.sampleId - b.sampleId)),
+      ...(this.#referenceChemistry ? { referenceChemistry: this.#referenceChemistry } : {}),
     });
+  }
+
+  /** Privileged, opt-in single-reaction transaction. The controller must certify
+   * purity, actual access, isothermal/standard-pressure boundaries and owner
+   * authority. No callbacks, generic replacement, or external energy setter. */
+  transformCarbon(request: CarbonOxidationRequest): CarbonOxidationReceipt {
+    if (!request || typeof request !== 'object') throw new TypeError('Expected carbon oxidation request');
+    // Detach primitive inputs before reading the store or building a stage.
+    const q = { ...request };
+    integer(q.expectedRevision, 0);
+    if (q.expectedRevision !== this.#revision) throw new RangeError('Stale inventory revision');
+    integer(this.#revision + 1, 0);
+    const account = this.#referenceChemistry;
+    if (!account) throw new RangeError('Reference chemistry not enabled');
+    const graphite = this.get(q.graphiteSampleId);
+    const oxygen = this.get(q.oxygenSampleId);
+    if (!graphite || !oxygen) throw new RangeError('Unknown or retired reactant');
+    const stage = stageReferenceOxidation(q, account, graphite, oxygen);
+    const nextId = this.#nextSampleId;
+    integer(nextId + 1, 1);
+    const staged = new Map<SampleId, PersistentSample | null>();
+    const retiredIds: SampleId[] = [];
+    for (const m of stage.movements) {
+      const original = m.sampleId === graphite.sampleId ? graphite : oxygen;
+      if (m.remainingMassKg === 0) {
+        staged.set(m.sampleId, null);
+        retiredIds.push(m.sampleId);
+      } else {
+        staged.set(m.sampleId, record({ ...original, massKg: m.remainingMassKg }, m.sampleId));
+      }
+    }
+    const product = record({ ownerId: account.productOwnerId, materialId: 'carbon-dioxide',
+      phase: 'gas', temperatureC: 25, massKg: stage.productMassKg }, nextId);
+    staged.set(nextId, product);
+    const before = pairEnergy(graphite, oxygen);
+    let after = 0;
+    for (const s of staged.values()) if (s) after += sensibleEnergyJ(s);
+    validateQuantity(after);
+    const legacySensibleEnergyChangeJ = after - before;
+    if (!Number.isFinite(legacySensibleEnergyChangeJ)) throw new RangeError('Unrepresentable diagnostic energy');
+    const receipt = Object.freeze({ ...stage, revision: q.expectedRevision + 1, product,
+      createdIds: Object.freeze([nextId]), retiredIds: Object.freeze(retiredIds),
+      legacySensibleEnergyChangeJ });
+    if (this.#revision !== q.expectedRevision) throw new RangeError('Stale inventory revision');
+    // Same touched-record publication boundary as ordinary transactions.
+    // No failure-capable validation or external calls after this point.
+    for (const [id,sample] of staged) this.#publish(id,sample);
+    this.#nextSampleId = nextId + 1;
+    this.#referenceChemistry = stage.nextAccount;
+    this.#revision = receipt.revision;
+    return receipt;
   }
 
   /** Execute operations in supplied order. Only touched IDs are staged; failure
