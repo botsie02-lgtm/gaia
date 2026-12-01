@@ -193,3 +193,51 @@ test('paired 1000-tick controller measures real outcomes, no unsupported relief,
   for(const r of [baseline,adaptive])for(const a of r.final)assert.equal(a.biology.thirst,1);
   console.log('GAIA_ADAPTIVE_COMPARISON '+JSON.stringify({baseline,adaptive}));
 });
+
+test('known-target travel is not relief, and stale positive source is corrected by observed exhaustion',()=>{
+  const w=wet(),[a,b]=w.agents,source=w.waterSources[0];
+  place(a,{x:source.x-1,y:source.y});w.tick=1;
+  const first=decideAdaptiveAgent(local(w,a),createAdaptiveState(a.id));
+  assert.equal(first.base.evaluations[0].targetId,source.id);
+  assert.equal(first.decision.action.kind,'move');
+  const done=finish(w,a,first);
+  assert.equal(done.outcome.kind,'move');assert.equal(ev(done.state).successes,0);
+  assert.equal(ev(done.state).unsuccessful,1);
+  place(b,source);
+  assert.equal(executeAgentAction(w,b,{kind:'drink',targetId:source.id,sequence:1}).kind,'drink');
+  place(a,{x:source.x-3,y:source.y});w.tick=2;
+  const remembered=decideAdaptiveAgent(local(w,a),done.state);
+  assert.equal(remembered.base.evaluations[0].opportunity,'remembered');
+  assert.equal(remembered.base.evaluations[0].targetId,source.id);
+  const moved=finish(w,a,remembered);
+  place(a,{x:source.x-2,y:source.y});w.tick=3;
+  const corrected=decideAdaptiveAgent(local(w,a),moved.state);
+  assert.equal(corrected.base.evaluations[0].targetId,null);
+  assert.notEqual(corrected.decision.action.kind,'drink');
+});
+function discoveryController(adaptive){
+  const w=wet(2,1),a=w.agents[0];
+  let state=createAdaptiveState(a.id),commitment=a.goalState;
+  const stats={firstSeen:null,firstDrink:null,firstReconsidered:null,drinks:0,massKg:0,relief:0,searchMoves:0};
+  for(let tick=1;tick<=24;tick++){
+    w.tick=tick;const input=local(w,a);
+    if(input.observation.waterSources.some(v=>v.availableKg>=.5))stats.firstSeen??=tick;
+    const r=adaptive?decideAdaptiveAgent(input,state):decideMotivatedAgent({...input,previous:commitment});
+    const o=executeAgentAction(w,a,r.decision.action);completeAgentTick(w,a,o);
+    if(adaptive)state=resolveAdaptiveFeedback(r.nextState,project(o,r.decision.action));else commitment=r.nextState;
+    if(o.kind==='move'&&r.selectedGoal==='obtain-water'&&r.decision.intention.startsWith('Explore'))stats.searchMoves++;
+    if(o.kind==='drink'){stats.firstDrink??=tick;stats.drinks++;stats.massKg+=o.drinking.massKg;stats.relief+=o.drinking.thirstRelief;}
+    else if(stats.firstDrink!==null&&r.selectedGoal!=='obtain-water')stats.firstReconsidered??=tick;
+  }
+  assert.equal(w.consumption.reservoirMassKg(a.id),stats.massKg);
+  assert.equal(w.waterSources[0].availableKg+stats.massKg,2);
+  return {...stats,final:a.biology};
+}
+test('paired drinking-enabled controller records actual autonomous discovery and relief',()=>{
+  const baseline=discoveryController(false),adaptive=discoveryController(true);
+  assert.deepEqual(adaptive,discoveryController(true));
+  assert.ok(baseline.drinks>0&&adaptive.drinks>0);
+  assert.ok(adaptive.firstSeen<=adaptive.firstDrink);
+  assert.ok(adaptive.firstReconsidered>adaptive.firstDrink);
+  console.log('GAIA_ADAPTIVE_DRINK '+JSON.stringify({baseline,adaptive}));
+});
