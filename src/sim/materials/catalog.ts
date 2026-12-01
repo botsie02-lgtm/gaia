@@ -1,5 +1,5 @@
 /** Stable identifiers for the material subsystem, independent of legacy inventory units. */
-export type MaterialId = 'wood' | 'stone' | 'water' | 'charcoal' | 'ash';
+export type MaterialId = 'wood' | 'stone' | 'water' | 'charcoal' | 'ash' | 'sucrose';
 export type MaterialPhase = 'solid' | 'liquid' | 'gas';
 
 export interface MaterialDefinition {
@@ -47,6 +47,11 @@ export const MATERIALS: Readonly<Record<MaterialId, MaterialDefinition>> = Objec
     id: 'ash', densityKgPerM3: 500, specificHeatJPerKgK: 800,
     phase: 'solid', combustible: false, dataQuality: 'approximation',
     dataNotes: 'Idealized loose mineral ash bulk density; composition and packing vary.',
+  }),
+  sucrose: Object.freeze({
+    id: 'sucrose', densityKgPerM3: 1600, specificHeatJPerKgK: 1240,
+    phase: 'solid', combustible: true, dataQuality: 'reference',
+    dataNotes: 'Ideal pure crystalline sucrose, rounded crystal density and cp at 25 C; not loose granulated bulk density. See docs/PHYSICAL_NUTRITION.md.',
   }),
 });
 
