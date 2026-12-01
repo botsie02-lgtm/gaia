@@ -23,7 +23,8 @@ app.innerHTML = `
       <label>Agent policy <select id="agent-policy"><option value="knowledge" selected>Knowledge-limited</option><option value="motivated">Motivated (requires biology)</option><option value="legacy">Legacy</option></select></label>
       <label>Resources <select id="resource-mode"><option value="physical" selected>Physical matter</option><option value="legacy">Legacy units</option></select></label>
       <label><input id="thermal" type="checkbox" /> Thermal contacts (physical)</label>
-      <label>Biology <select id="biology"><option value="off" selected>Disabled</option><option value="on">Needs (no food / water)</option></select></label>
+      <label>Biology <select id="biology"><option value="off" selected>Disabled</option><option value="on">Needs</option></select></label>
+      <label><input id="drinking" type="checkbox" /> Finite drinking scenario</label>
       <label>Modeled seconds / tick <select id="tick-duration"><option value="1" selected>1</option><option value="60">60 (accelerated)</option><option value="300">300 (accelerated)</option><option value="3600">3600 (test)</option></select></label>
       <label><input id="visibility" type="checkbox" /> Selected agent sight</label>
       <button id="reset" class="secondary">Regenerate</button>
@@ -62,10 +63,18 @@ const thermalSelect = get<HTMLInputElement>('thermal');
 const chosenThermal = () => chosenResourceMode() === 'physical' && thermalSelect.checked;
 const biologySelect = get<HTMLSelectElement>('biology');
 const durationSelect = get<HTMLSelectElement>('tick-duration');
+const drinkingSelect = get<HTMLInputElement>('drinking');
+const drinkingOptions = () => drinkingSelect.checked ? {
+  sources: [{ x: 30, y: 17, massKg: 16, temperatureC: 20 }],
+  doseKg: 0.5, bodyCapacityKg: 1, thirstReliefPerKg: 1.6,
+} : false as const;
+const scenarioBiology = () => drinkingSelect.checked ? {
+  initial: { hunger: 0, thirst: 0.95, fatigue: 0, condition: 1 },
+} : chosenBiology();
 const chosenBiology = () => biologySelect.value === 'on';
 const chosenMode = (): WorldAgentMode => policySelect.value === 'legacy' ? 'legacy' :
   policySelect.value === 'motivated' ? 'motivated' : 'knowledge';
-let world: World = createWorld(12345, { agentMode: chosenMode(), resourceMode: chosenResourceMode(), thermal: chosenThermal(), biology: chosenBiology(), tickDurationSeconds: Number(durationSelect.value) });
+let world: World = createWorld(12345, { agentMode: chosenMode(), resourceMode: chosenResourceMode(), thermal: chosenThermal(), biology: scenarioBiology(), drinking: drinkingOptions(), tickDurationSeconds: Number(durationSelect.value) });
 let selectedAgentId: number | null = null;
 let running = true;
 let selected: { x: number; y: number } | null = null;
@@ -113,10 +122,30 @@ function inspect(): void {
   const agents = world.agents.filter((p) => p.x === x && p.y === y);
   const structures = world.structures.filter((p) => p.x === x && p.y === y);
   const lines = [`Tile (${x}, ${y}) · ${terrain}`];
+  for (const s of world.waterSources ?? []) if (s.x === x && s.y === y) {
+    lines.push('Water source #' + s.id + ': ' + s.availableKg + ' kg liquid' +
+      (s.availableKg === 0 ? ' (exhausted)' : ''));
+    lines.push(...physicalLines('deposit', s.id));
+  }
   for (const deposit of deposits) lines.push(`${deposit.material} deposit #${deposit.id}: ${deposit.amount} remaining`);
   for (const agent of agents) lines.push(`${agent.faction} #${agent.id}: abstract energy ${agent.energy.toFixed(0)}, cargo ${agent.cargo.wood} wood / ${agent.cargo.stone} stone${agent.resting ? ' (resting)' : ''}`);
   for (const agent of agents) {
     const skill = agent.skills.gathering;
+    if (world.consumption) {
+      const body = world.consumption.getBody(agent.id);
+      lines.push('  Body water: ' + world.consumption.reservoirMassKg(agent.id) +
+        ' / ' + body.config.capacityKg + ' kg · sequence ' + body.lastSequence);
+      if (agent.lastOutcome?.drinking) {
+        const r = agent.lastOutcome.drinking;
+        lines.push('  Committed drink: ' + r.massKg + ' kg · relief ' + r.thirstRelief.toFixed(4) +
+          ' · source ' + r.sourceOwnerId + ' · sequence ' + r.sequence);
+      }
+      for (const e of agent.memory.query({kind:'water-source'})) {
+        if (e.value.kind === 'water-source') lines.push('  Water #' + e.value.id + ' (' + e.value.x + ',' +
+          e.value.y + '): ' + e.value.availableKg + ' kg last seen · ' + e.status +
+          (e.value.availableKg === 0 ? ' / exhausted at sighting' : '') + ' · tick ' + e.lastObservedTick);
+      }
+    }
     if (agent.lastOutcome) {
       const o = agent.lastOutcome;
       lines.push('  Resolved tick ' + o.tick + ': ' + o.requested + ' → ' + o.kind +
@@ -129,7 +158,8 @@ function inspect(): void {
         '  Fatigue ' + percent(b.fatigue) + ' · Condition ' + percent(b.condition),
         '  Current biological urgency (post-action): ' + rankMotivations(b, world.biology.config)
           .map(m => m.kind + ' ' + percent(m.urgency)).join(' > '),
-        '  No feeding/drinking available; condition zero is not death.');
+        world.drinking ? '  Finite retained water; no food or waste removal.' :
+          '  No feeding/drinking available; condition zero is not death.');
     }
     if (agent.motivation && agent.goalState) {
       const m = agent.motivation;
@@ -179,6 +209,11 @@ function render(): void {
   canvas.height = world.height * TILE;
   drawWorld(context!, world, visibility.checked ?
     world.agents.find(a => a.id === selectedAgentId)?.observation : undefined);
+  for (const s of world.waterSources ?? []) {
+    context!.strokeStyle = s.availableKg > 0 ? '#48c9ff' : '#778899';
+    context!.lineWidth = 2;
+    context!.strokeRect(s.x * TILE + 1, s.y * TILE + 1, TILE - 2, TILE - 2);
+  }
   readout.textContent = `Tick ${world.tick.toLocaleString()} · ${world.width} × ${world.height}`;
   mode.textContent = running ? 'RUNNING' : 'PAUSED';
   mode.classList.toggle('paused', !running);
@@ -188,12 +223,17 @@ function render(): void {
     'Physical hearth retains fuel; combustion and abstract heat are disabled.' :
     'Once built, the hearth burns wood to generate and lose abstract heat over time.';
   get<HTMLParagraphElement>('biology-rule').textContent = world.biology ?
-    (world.agentMode === 'motivated' ?
+    (world.drinking ? 'Finite physical drinking: blue outline = water source, gray = exhausted. No food, replenishment, waste or death.' :
+    world.agentMode === 'motivated' ?
       'Incomplete deprivation scenario: motivated search cannot discover food or water yet. Voluntary rest is enabled; mandatory abstract-energy recovery takes priority. No consumption or death.' :
       'Incomplete deprivation scenario: no food or water consumption, death or motivation-driven actions. Abstract energy controls rest.') : '';
   stats.innerHTML = [
     ['Agent policy', world.agentMode],
-    ['Biological needs', world.biology ? 'Enabled (deprivation)' : 'Disabled'],
+    ['Biological needs', world.biology ? 'Enabled' : 'Disabled'],
+    ...(world.drinking ? [
+      ['Source water (kg)', world.waterSources!.reduce((n,s)=>n+s.availableKg,0)],
+      ['Retained body water (kg)', world.agents.reduce((n,a)=>n+world.consumption!.reservoirMassKg(a.id),0)],
+    ] : []),
     ['Modeled seconds / tick', world.tickDurationSeconds],
     ['Modeled elapsed seconds', world.tick * world.tickDurationSeconds],
     ['Resource mode', world.resourceMode],
@@ -240,11 +280,15 @@ get<HTMLButtonElement>('step').addEventListener('click', () => {
 });
 function regenerate(): void {
   // The UI makes the required dependency visible rather than silently falling back.
+  if (drinkingSelect.checked) { policySelect.value = 'motivated'; resourceSelect.value = 'physical'; }
+  policySelect.disabled = drinkingSelect.checked;
+  resourceSelect.disabled = drinkingSelect.checked;
+  thermalSelect.disabled = chosenResourceMode() === 'legacy';
   if (chosenMode() === 'motivated') biologySelect.value = 'on';
   biologySelect.disabled = chosenMode() === 'motivated';
   const seed = Number(seedInput.value);
   if (!Number.isFinite(seed)) { seedInput.value = '12345'; return; }
-  world = createWorld(Math.trunc(seed), { agentMode: chosenMode(), resourceMode: chosenResourceMode(), thermal: chosenThermal(), biology: chosenBiology(), tickDurationSeconds: Number(durationSelect.value) });
+  world = createWorld(Math.trunc(seed), { agentMode: chosenMode(), resourceMode: chosenResourceMode(), thermal: chosenThermal(), biology: scenarioBiology(), drinking: drinkingOptions(), tickDurationSeconds: Number(durationSelect.value) });
   selectedAgentId = null;
   selected = null;
   inspector.textContent = 'Click a tile to inspect its terrain and entities.';
@@ -259,6 +303,7 @@ resourceSelect.addEventListener('change', () => {
 });
 thermalSelect.addEventListener('change', regenerate);
 biologySelect.addEventListener('change', regenerate);
+drinkingSelect.addEventListener('change', regenerate);
 durationSelect.addEventListener('change', regenerate);
 visibility.addEventListener('change', render);
 canvas.addEventListener('click', (event) => {

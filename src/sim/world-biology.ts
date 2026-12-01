@@ -1,6 +1,7 @@
 /** World-owned outcome adapter; physiological rules remain in biology. */
 import type { Agent, World } from './model.js';
 import type { AgentAction } from './agents/index.js';
+import type { DrinkingReceipt } from './biology/consumption/index.js';
 import { advanceBiology, createBiologicalState, createBiologyConfig } from './biology/index.js';
 import type { BiologicalState, BiologyConfig, ActivityOutcome } from './biology/index.js';
 
@@ -14,6 +15,7 @@ export interface ResolvedAction {
   readonly kind: ResolvedActionKind;
   readonly status: 'succeeded' | 'failed';
   readonly reason?: string;
+  readonly drinking?: DrinkingReceipt;
 }
 export interface WorldBiologyOptions {
   readonly config?: BiologyConfig;
@@ -52,7 +54,7 @@ export function activityFor(outcome: ResolvedAction, config: WorldBiologyConfig)
     case 'move': case 'harvest': case 'deliver':
       return { kind: 'exertion', status: 'succeeded', intensity: config.exertion[outcome.kind] };
     case 'rest': return { kind: 'rest', status: 'succeeded' };
-    case 'idle': return { kind: 'idle', status: 'succeeded' };
+    case 'drink': case 'idle': return { kind: 'idle', status: 'succeeded' };
     case 'rejected': return { kind: 'idle', status: 'failed' };
   }
 }
@@ -64,8 +66,13 @@ export function completeAgentTick(world: World, agent: Agent, outcome: ResolvedA
       agent.lastOutcome?.tick === world.tick) throw new RangeError('Duplicate or mismatched agent tick outcome');
   if (world.biology) {
     if (!agent.biology) throw new Error('Living agent missing biological state');
-    agent.biology = advanceBiology(agent.biology, world.tickDurationSeconds,
-      activityFor(outcome, world.biology), world.biology.config);
+    const activity = activityFor(outcome, world.biology);
+    if (world.consumption) {
+      // Drink already committed relief. Only advance modeled time here.
+      world.consumption.advanceIndividual(agent.id, world.tickDurationSeconds, activity, world.biology.config);
+    } else {
+      agent.biology = advanceBiology(agent.biology, world.tickDurationSeconds, activity, world.biology.config);
+    }
   }
   agent.lastOutcome = outcome;
 }

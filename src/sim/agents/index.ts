@@ -1,11 +1,12 @@
 import type { Inventory, Material, Position, Terrain } from '../model.js';
 import { searchBucket, type MemorySnapshot } from '../memory/index.js';
-import type { Observation, ObservedDeposit, ObservedHub } from '../perception/index.js';
+import type { Observation, ObservedDeposit, ObservedHub, ObservedWaterSource } from '../perception/index.js';
 
 export type AgentAction =
   | { readonly kind: 'rest' | 'idle' }
   | { readonly kind: 'harvest' | 'deliver'; readonly targetId: number }
-  | { readonly kind: 'move'; readonly to: Readonly<Position> };
+  | { readonly kind: 'move'; readonly to: Readonly<Position> }
+  | { readonly kind: 'drink'; readonly targetId: number; readonly sequence: number };
 
 export interface Decision {
   readonly intention: string;
@@ -57,6 +58,34 @@ function decision(intention: string, action: AgentAction): Decision {
 }
 function move(intention: string, to: Readonly<Position>): Decision {
   return decision(intention, { kind: 'move', to: Object.freeze({ x: to.x, y: to.y }) });
+}
+
+/** Route to a dose-sized observed or remembered source using the existing BFS.
+ * Current evidence overrides stale location/quantity; unknown terrain is never traversed. */
+export function knownWaterRequest(observation: Observation, memory: MemorySnapshot,
+  doseKg: number, sequence: number): { decision: Decision; targetId: number; observed: boolean } | null {
+  const terrain = new Map<string, Terrain>();
+  const seenTiles = new Set(observation.terrain.map(key));
+  const observed = new Map((observation.waterSources ?? []).map(s => [s.id,s]));
+  const candidates = new Map<number, ObservedWaterSource>();
+  for (const e of memory.entries) {
+    if (e.status === 'absent') continue;
+    const v = e.value;
+    if (v.kind === 'terrain') terrain.set(key(v), v.terrain);
+    else if (v.kind === 'water-source' && !seenTiles.has(key(v)) && !observed.has(v.id))
+      candidates.set(v.id,v);
+  }
+  for (const t of observation.terrain) terrain.set(key(t), t.terrain);
+  for (const s of observed.values()) candidates.set(s.id,s);
+  const reachable = routes(observation.observer, terrain);
+  const target = [...candidates.values()].filter(s => s.availableKg >= doseKg && reachable.has(key(s)))
+    .sort((a,b) => reachable.get(key(a))!.distance - reachable.get(key(b))!.distance ||
+      Number(observed.has(b.id))-Number(observed.has(a.id)) || a.id-b.id)[0];
+  if (!target) return null;
+  const first = reachable.get(key(target))!.first;
+  return { targetId: target.id, observed: observed.has(target.id),
+    decision: first ? move('Seek water #' + target.id, first) :
+      decision('Drink water #' + target.id, { kind: 'drink', targetId: target.id, sequence }) };
 }
 
 /** Pure, faction-neutral policy. No World, RNG, global history or stockpile access. */

@@ -6,14 +6,18 @@ import { advanceBiology } from '../biology/index.js';
 import type { ActivityOutcome } from '../biology/index.js';
 export interface MotivatedAuditConfig extends Pick<WorldOptions,'biology'|'motivations'|'thermal'|'resourceMode'|'tickDurationSeconds'|'perceptionRange'|'memoryCapacity'> {
   readonly seed:number; readonly ticks:number; readonly agentCount?:number;
+  /** This baseline auditor asserts no consumption or relief. */
+  readonly drinking?:false;
 }
 const goals=()=>({'obtain-water':0,'obtain-food':0,rest:0,gather:0,explore:0});
 const actions=()=>({move:0,harvest:0,deliver:0,rest:0,idle:0,rejected:0});
 const check=(ok:unknown,message:string)=>{if(!ok)throw new Error('Motivated audit: '+message);};
 export function runMotivatedAudit(input:MotivatedAuditConfig) {
+  if(input.drinking!==undefined&&input.drinking!==false)
+    throw new RangeError('Motivated audit requires drinking-disabled scenarios');
   const {seed,ticks,agentCount=AGENT_COUNT,...options}=input;
   if(!Number.isSafeInteger(seed)||!Number.isSafeInteger(ticks)||ticks<0||!Number.isSafeInteger(agentCount)||agentCount<1||agentCount>AGENT_COUNT)throw new RangeError('Invalid audit scenario');
-  const world=createWorld(seed,{...options,agentMode:'motivated',biology:options.biology??true,eventCapacity:1});
+  const world=createWorld(seed,{...options,agentMode:'motivated',biology:options.biology??true,drinking:false,eventCapacity:1});
   check(world.agents.slice(agentCount).every(a=>a.cargo.wood+a.cargo.stone===0),'loaded removed agent');
   world.agents=world.agents.slice(0,agentCount);
   const desired=goals(), selected={...goals(),none:0}, requested=actions(), actual=actions();
@@ -29,6 +33,8 @@ export function runMotivatedAudit(input:MotivatedAuditConfig) {
       const prior=before[j]!, o=a.lastOutcome!, m=a.motivation!, bio=a.biology!, g=a.goalState!;
       check(o.tick===world.tick&&o.agentId===a.id&&g.lastTick===world.tick&&g.goal===m.selectedGoal&&a.observation?.tick===world.tick,'missing or stale evidence');
       check(o.requested===a.decision?.action.kind&&(o.status==='failed')===(o.kind==='rejected'),'receipt/request mismatch');
+      // Fail closed, rather than silently dropping a newly supported action.
+      if(o.requested==='drink'||o.kind==='drink')throw new Error('Motivated audit: drink in drinking-disabled scenario');
       desired[m.desiredGoal]++; selected[m.selectedGoal??'none']++; requested[o.requested]++; actual[o.kind]++;
       if(m.desiredGoal!==m.selectedGoal)goalMismatch++;
       const cargo=a.cargo.wood+a.cargo.stone, delta=cargo-prior.cargo, distance=Math.abs(a.x-prior.x)+Math.abs(a.y-prior.y);
