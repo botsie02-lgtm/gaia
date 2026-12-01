@@ -177,7 +177,7 @@ export function auditFeedingWorld(w:World,ticks:number,adjacentCalls=false){
    if(wSeen.length)t.firstWaterSight??=tick;if(w.drinking&&wSeen.some(s=>s.availableKg>=w.drinking!.doseKg))t.firstWaterAvailable??=tick;
    for(const e of mem.entries){const v=e.value;
     if(v.kind==='food-source'||v.kind==='water-source'){const h=(v.kind==='food-source'?t.foodEvidence:t.waterEvidence).get(v.id);
-     check(h&&h.tick===e.lastObservedTick&&eq(h.value,v),'memory source lacks genuine observation');
+     check(h&&h.tick===e.lastObservedTick&&eq(Object.entries(h.value as Record<string,unknown>).sort(([a],[b])=>a.localeCompare(b)),Object.entries(v).sort(([a],[b])=>a.localeCompare(b))),'memory source lacks genuine observation');
      if(tiles.has(key(v)))check(e.status==='current'&&e.lastObservedTick===tick,'visible source stale');
     }
    }
