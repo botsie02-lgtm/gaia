@@ -258,3 +258,113 @@ expansion. Profile real controller validation/receipt persistence and
 large populations separately. No automatic World maintenance, full
 World restore, unbounded history, new reservation authority or
 unfinished branch dependence.
+
+## Measured results — 2026-12-01
+
+Two actual PR CI captures on the same combined main:
+- A: [46565912680](https://github.com/botsie02-lgtm/gaia/actions/runs/46565912680)
+  at 47725423, checkout ba306fd.
+- B: [46566121049](https://github.com/botsie02-lgtm/gaia/actions/runs/46566121049)
+  at 48e1464d, checkout fd0e529.
+
+Both passed 384/384 tests, zero failures/skips, TypeScript and build.
+The eight additional tests relative to baseline include seven focused
+regressions and the benchmark capture. The baseline itself adds one test
+to 375 original tests. The first focused test run (46565755976) had
+382/383 passing: the skewed fairness fixture expected full compaction
+after eight phases but still had eight live samples. Extended the fixture
+to sixteen phases without changing budgets, selection or production code;
+46565798148 verified 383/383. Opportunity fairness is not a fixed-phase
+guarantee of full consolidation. The capture remains in default CI;
+no timing threshold or existing test removed.
+
+### Standalone
+
+| Fixture | Samples | Waste | Pairs/batches | Owner visits/noops | Revision | Allocation cursor |
+|---|---:|---:|---:|---:|---:|---:|
+| Fractional, 20 phases | 127→2 | 126→1 | 125/18 | 20/2 | 126→144 | 128→253 |
+| Skewed mixed, 40 phases | 360→9 | 360→9 | 351/49 | 160/111 | 0→49 | 361→712 |
+
+Each of the four skewed owners received exactly 40 opportunities;
+separate 12/42 C groups and the protected sample account for nine
+remaining records. Body sample stays one in fractional; zero in skewed.
+Exact per-owner/temperature mass partitions in both. Maximum absolute
+adjacent and final modeled energy discrepancy 0 J for fractional and
+5.820766091346741e-11 J for skewed, within tolerance.
+
+| Cost/fixture | A | B |
+|---|---:|---:|
+| Fractional maintenance ms | 1.231 | 1.201 |
+| Skewed maintenance ms | 6.033 | 4.424 |
+| Fractional 200 paired snapshots+JSON before/after ms | 16.337 / 1.538 | 11.817 / 1.163 |
+| Skewed 200 paired snapshots+JSON before/after ms | 31.957 / 2.735 | 31.540 / 2.132 |
+| Fractional separate independent verification ms | 5.057 | 2.703 |
+| Skewed separate independent verification ms | 34.214 | 11.619 |
+
+Serialized paired JSON bytes 15938→866 (fractional), 44396→1726
+(skewed), including cursor only after. Standalone heapUsed before→after
+A: 14106040→15196464 and 13999000→10832768; B: 14770936→13543856
+and 14628664→11461368. Process-wide GC indicators only; no retained
+memory inference. The before-serialization timing uses three consecutive
+measurements without a separate preceding warmup; the maintenance
+runs themselves use one warmup and three repeats. Independent verification
+timings include after-capture and verifier but exclude the pre-capture
+and external owner registry preparation. They are not total audit overhead.
+Raw timing excludes independent snapshots/verification.
+
+### Complete World — turnover enabled in both arms
+
+| Scenario | Maintenance | Final live/waste/body | Revisions | Cursor | Drinks/losses | Pairs/batches | Visits/noops |
+|---|---|---|---:|---:|---:|---:|---:|
+| Demo 40 | off | 713/527/14 | 587 | 714 | 14/527 | 0/0 | 0/0 |
+| Demo 40 | on | 260/74/14 | 733 | 1167 | 14/527 | 453/146 | 160/14 |
+| Repeat 60 | off | 139/4/0 | 8 | 140 | 4/4 | 0/0 | 0/0 |
+| Repeat 60 | on | 136/1/0 | 11 | 143 | 4/4 | 3/3 | 240/237 |
+
+All start with 136 samples. Every demo owner received 11 or 12 visits;
+every hourly repeat owner received 17 or 18. Exact per-material mass,
+compensated final and adjacent sensible-energy discrepancy zero in all
+World arms. Identical cross-arm semantic digests (see scope above),
+not identical full snapshots. Raw and audited maintenance schedules
+produce identical full digests within each arm. Exact repeated physical
+partitions and complete consumption state except inventory revision;
+no changes to loss duration, frequency, receipt mass, relief or sequences.
+No maintenance history event is included in measured World serialization.
+
+| Scenario / maintenance | Step ms A/B | Maintenance ms A/B | Total ms A/B | 20 serializations ms A/B | JSON bytes |
+|---|---:|---:|---:|---:|---:|
+| Demo off | 236.615/144.339 | 0/0 | 236.615/144.339 | 314.899/139.066 | 678579 |
+| Demo on | 244.777/110.584 | 6.492/3.261 | 251.269/113.845 | 273.725/108.136 | 623806 |
+| Repeat off | 89.811/29.470 | 0/0 | 89.811/29.470 | 52.898/16.427 | 106069 |
+| Repeat on | 89.543/29.933 | 2.846/.912 | 92.389/30.845 | 53.230/16.168 | 105815 |
+
+Raw medians separately reported (three measured runs after warmup); total
+is median of step plus maintenance per repetition. Separate independent
+verification after-capture + verifier cost A/B demo 19.277/7.577 ms,
+repeat 12.948/4.062 ms. Timings reflect shared CI, not isolated CPU.
+Demo total elapsed slightly worsened in A and improved in B; no reliable
+whole-World speedup claim. Repeat workload mostly no-ops and total cost
+increased in both runs. Smaller serialized representation does not
+guarantee proportional World size reduction because existing history
+and other state remain; future lineage events add overhead.
+
+HeapUsed indicators bytes A/B before→after:
+demo off 43554632→27893208 / 34608024→36430680;
+demo on 19718816→33174592 / 35168768→25839448;
+repeat off 36516464→41872384 / 45298936→36619648;
+repeat on 41287624→34279520 / 36660704→45557600.
+No precise retained heap or peak memory claim.
+
+Full deterministic digest identifiers (both runs):
+- fractional: 55873efd8a8bb5289f2ba837cad65e2db68b93e8e84c719410f717ca6de76cb0
+- skewed: 7b846145785b902704219c478ca43fe790dcd0d09abca236b5f56b945434dffe
+- demo off: 60dc7c2b56163368e8f168d04b66fe64afbf39b884bd6672cb66ae3de5d2c763
+- demo on: 06fb0abe4a5131901efc1077cac50105e77992062ddfdbb92d01236e71ac4e34
+- repeat off: 7eafadf08ac05ee417dc3f588696a04801fb77830bc0cbb1e0ed38d22c8f48fb
+- repeat on: 71c5a0bc0f91af977909df66c475371ec273f8a603da58a5becd64fd284594fd
+
+The main benefit is bounded explicit identity-changing fragmentation
+mitigation, not demonstrated universal throughput improvement. Before
+integration, choose and measure an opt-in cadence, threshold and budget
+with World and QA specialists; avoid routine no-op sweeps where they
+cost more than the storage they save. Do not alter loss frequency.
