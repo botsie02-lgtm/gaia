@@ -1,9 +1,9 @@
 import type {
-  Observation, ObservedAgent, ObservedDeposit, ObservedHub, ObservedStructure, ObservedTile,
+  Observation, ObservedAgent, ObservedDeposit, ObservedHub, ObservedStructure, ObservedTile, ObservedWaterSource,
 } from '../perception/index.js';
 
 export type MemoryValue = ObservedAgent | ObservedDeposit | ObservedHub |
-  ObservedStructure | Readonly<ObservedTile & { kind: 'terrain' }>;
+  ObservedStructure | ObservedWaterSource | Readonly<ObservedTile & { kind: 'terrain' }>;
 export type MemoryStatus = 'current' | 'stale' | 'absent';
 
 export interface MemoryEntry<T extends MemoryValue = MemoryValue> {
@@ -93,6 +93,10 @@ function copyValue(input: unknown, kind: unknown): MemoryValue {
       }
       return Object.freeze({ kind, id, ...p, material: value.material,
         amount: value.amount === 0 ? 0 : value.amount });
+    case 'water-source':
+      if (typeof value.availableKg !== 'number' || value.availableKg < 0 ||
+          !Number.isSafeInteger(value.availableKg * 1024)) throw new RangeError('Invalid observed water mass');
+      return Object.freeze({ kind, id, ...p, availableKg: value.availableKg });
     case 'structure':
       if (value.structure !== 'hearth') throw new RangeError('Unknown structure');
       return Object.freeze({ kind, id, ...p, structure: value.structure });
@@ -189,6 +193,10 @@ function retainNavigation(entries: MemoryEntry[], observation: Observation, capa
     .sort(compare)[0];
   add(hub);
   add(terrain.get(tileKey(origin)));
+  // Reserve at most one ordinary entry for positive local water evidence.
+  // No new map or capacity; disabled scenarios have no such candidates.
+  add(entries.filter(e => e.value.kind === 'water-source' && e.value.availableKg > 0 &&
+    e.status !== 'absent').sort((a,b) => manhattan(a.value, origin)-manhattan(b.value, origin) || compare(a,b))[0]);
   if (recovery && !hub) add(entries.find(e => e.searchOrigin === true));
   if (hub) {
     const start = tileKey(hub.value);
@@ -266,6 +274,8 @@ function sightings(observation: Observation, observerId: number): Map<string, Me
   for (const agent of array(observation.agents)) addEntity(agent, 'agent');
   for (const deposit of array(observation.deposits)) addEntity(deposit, 'deposit');
   for (const structure of array(observation.structures)) addEntity(structure, 'structure');
+  if (observation.waterSources !== undefined)
+    for (const source of array(observation.waterSources)) addEntity(source, 'water-source');
   if (observation.hub !== null) addEntity(observation.hub, 'hub');
   return seen;
 }
@@ -276,7 +286,7 @@ function isStatus(value: unknown): value is MemoryStatus {
 
 function isKind(value: unknown): value is MemoryValue['kind'] {
   return value === 'terrain' || value === 'agent' || value === 'deposit' ||
-    value === 'structure' || value === 'hub';
+    value === 'structure' || value === 'hub' || value === 'water-source';
 }
 
 /** One instance per agent, scoped to one world. No World or ledger access. */

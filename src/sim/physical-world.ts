@@ -1,5 +1,6 @@
 /** Privileged World adapter: physical samples are authoritative, never policy inputs. */
 import type { Inventory, Material, World, Hearth } from './model.js';
+import { PhysicalInventory } from './inventory/index.js';
 import type { ResourceCalibration } from './physics/index.js';
 import type { EventDetails } from './history/events.js';
 import {
@@ -39,6 +40,7 @@ function owners(world: World): ResourceOwnerId[] {
   return [
     resourceOwnerId('hub', world.hub.id),
     ...world.deposits.map(d => resourceOwnerId('deposit', d.id)),
+    ...(world.waterSources ?? []).map(s => resourceOwnerId('deposit', s.id)),
     ...world.agents.map(a => resourceOwnerId('agent', a.id)),
     ...world.structures.map(s => resourceOwnerId('structure', s.id)),
   ];
@@ -86,7 +88,15 @@ export function initializePhysicalWorld(world: World): void {
     add(resourceOwnerId('structure', h.id), 'wood', h.fuel);
     add(resourceOwnerId('structure', h.id), 'stone', h.stoneUsed);
   }
-  const inventory = migrateLegacyResources(null, owners(world), holdings, world.physicalConfig.calibration);
+  const legacy = migrateLegacyResources(null, owners(world), holdings, world.physicalConfig.calibration);
+  // Bootstrap only: append explicit water to the migrated samples before binding
+  // the sole live inventory. Existing material IDs/order and revision zero stay intact.
+  const inventory = world.drinking && world.waterSources ? PhysicalInventory.initialize([
+    ...legacy.snapshot().samples,
+    ...world.waterSources.map((s,i) => ({ ownerId: resourceOwnerId('deposit', s.id),
+      materialId: 'water' as const, phase: 'liquid' as const, massKg: world.drinking!.sources[i]!.massKg,
+      temperatureC: world.drinking!.sources[i]!.temperatureC })),
+  ]) : legacy;
   fixed(world, 'physicalInventory', inventory);
   fixed(world, 'physicalConfig', world.physicalConfig);
   fixed(world, 'resourceMode', world.resourceMode);

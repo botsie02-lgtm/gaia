@@ -10,6 +10,7 @@ export interface PerceptionWorld {
   readonly deposits: readonly Readonly<Pick<Deposit, 'id' | 'kind' | 'material' | 'amount' | 'x' | 'y'>>[];
   readonly structures: readonly Readonly<Pick<Hearth, 'id' | 'kind' | 'structure' | 'x' | 'y'>>[];
   readonly hub: Readonly<World['hub']>;
+  readonly waterSources?: World['waterSources'];
 }
 
 export interface PerceptionOptions {
@@ -26,7 +27,10 @@ export type ObservedStructure = PerceptionWorld['structures'][number];
 export type ObservedTile = Readonly<Position & { terrain: Terrain }>;
 export type ObservedHub = Readonly<World['hub'] & { kind: 'hub' }>;
 
+export type ObservedWaterSource = NonNullable<World['waterSources']>[number];
+
 export interface Observation {
+  readonly waterSources?: readonly ObservedWaterSource[];
   readonly tick: number;
   readonly observer: ObservedAgent;
   readonly range: number;
@@ -160,5 +164,8 @@ export function observeAgent(world: PerceptionWorld, observerId: number,
     tick: world.tick, observer: agentView(source), range,
     terrain: Object.freeze(tiles), agents: Object.freeze(agents),
     deposits: Object.freeze(deposits), structures: Object.freeze(structures), hub,
+    ...(world.waterSources ? { waterSources: Object.freeze(world.waterSources.filter(seen)
+      .map(s => Object.freeze({ id: s.id, kind: s.kind, x: s.x, y: s.y, availableKg: s.availableKg }))
+      .sort(byId)) } : {}),
   });
 }

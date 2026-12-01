@@ -22,6 +22,14 @@ export type Inventory = Record<Material, number>;
 
 import type { BiologicalState } from './biology/index.js';
 import type { WorldBiologyConfig, ResolvedAction } from './world-biology.js';
+import type { PhysicalConsumption } from './biology/consumption/index.js';
+import type { WorldDrinkingOptions } from './world-drinking.js';
+
+export interface WaterSource extends Readonly<Position> {
+  readonly id: number;
+  readonly kind: 'water-source';
+  readonly availableKg: number;
+}
 
 export interface Agent extends Position {
   /** Independent physiological state; absent when biology is disabled. */
@@ -68,6 +76,9 @@ export interface World {
   /** Authoritative modeled time per logical tick, independent of playback speed. */
   readonly tickDurationSeconds: number;
   readonly biology?: WorldBiologyConfig;
+  readonly drinking?: WorldDrinkingOptions;
+  readonly waterSources?: readonly WaterSource[];
+  readonly consumption?: PhysicalConsumption;
   readonly thermal?: ThermalState;
   readonly resourceMode: ResourceMode;
   readonly physicalConfig: PhysicalResourceConfig | null;

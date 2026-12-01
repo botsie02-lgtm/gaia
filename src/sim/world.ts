@@ -23,6 +23,8 @@ import { DEFAULT_THERMAL_CONFIG } from './environment/index.js';
 import { createBiologicalState } from './biology/index.js';
 import { createWorldBiology, resolved, completeAgentTick } from './world-biology.js';
 import type { WorldBiologyOptions, ResolvedAction } from './world-biology.js';
+import { createDrinkingConfig, allocateWaterSources, initializeDrinking, individualDrinking, executeDrink } from './world-drinking.js';
+import type { WorldDrinkingOptions } from './world-drinking.js';
 export type { ResolvedAction } from './world-biology.js';
 export const DEFAULT_TICK_DURATION_SECONDS = DEFAULT_THERMAL_CONFIG.tickDurationSeconds;
 
@@ -45,6 +47,7 @@ export interface WorldOptions {
   readonly tickDurationSeconds?: number;
   /** Disabled by default. True uses explicit scenario defaults. */
   readonly biology?: boolean | WorldBiologyOptions;
+  readonly drinking?: false | WorldDrinkingOptions;
   /** Omit or false to preserve existing behavior; true uses scenario defaults. */
   readonly thermal?: boolean | Partial<ThermalConfig>;
   readonly resourceMode?: ResourceMode;
@@ -99,6 +102,10 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
   if (agentMode !== 'motivated' && options.motivations !== undefined)
     throw new RangeError('Motivation configuration requires motivated mode');
   const motivationConfig = agentMode === 'motivated' ? createMotivationConfig(options.motivations) : undefined;
+  const drinking = options.drinking === undefined || options.drinking === false ? undefined :
+    createDrinkingConfig(options.drinking);
+  if (drinking && (resourceMode !== 'physical' || !biology || agentMode !== 'motivated'))
+    throw new RangeError('Drinking scenario requires physical resources, biology and motivated mode');
   const width = WIDTH;
   const height = HEIGHT;
   const hub = { x: Math.floor(width / 2), y: Math.floor(height / 2) };
@@ -108,6 +115,7 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
     tickDurationSeconds,
     ...(thermal ? { thermal } : {}),
     ...(biology ? { biology } : {}),
+    ...(drinking ? { drinking } : {}),
     ...(motivationConfig ? { motivationConfig } : {}),
     seed,
     randomState: initialRandomState(seed),
@@ -152,7 +160,7 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
       resting: false,
       cargo: { wood: 0, stone: 0 },
       skills: { gathering: createSkillRecord(gatheringSkillConfig) },
-      ...(biology ? { biology: createBiologicalState(biology.initial) } : {}),
+      ...(biology && !drinking ? { biology: createBiologicalState(biology.initial) } : {}),
       ...(motivationConfig ? { goalState: restoreGoalState({
         version: 1, observerId: world.nextEntityId - 1, lastTick: 0, goal: null, sinceTick: 0,
       }) } : {}),
@@ -161,6 +169,15 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
   }
   // Allocate after agents so their existing IDs/parity (and decisions) stay unchanged.
   world.hub.id = world.nextEntityId++;
+  if (drinking) {
+    for (const source of drinking.sources) {
+      if (!passable(world, source.x, source.y) ||
+          ((source.x !== world.hub.x || source.y !== world.hub.y) && !nextStep(world, world.hub, source)))
+        throw new RangeError('Water source must occupy accessible land');
+    }
+    Object.defineProperty(world, 'drinking', { value: drinking, enumerable: true, writable: false, configurable: false });
+    allocateWaterSources(world);
+  }
   Object.defineProperty(world, 'tickDurationSeconds', { value: tickDurationSeconds, enumerable: true,
     configurable: false, writable: false });
   if (biology) Object.defineProperty(world, 'biology', { value: biology, enumerable: true,
@@ -168,6 +185,7 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
   if (motivationConfig) Object.defineProperty(world, 'motivationConfig', { value: motivationConfig,
     enumerable: true, configurable: false, writable: false });
   if (resourceMode === 'physical') initializePhysicalWorld(world);
+  if (drinking) initializeDrinking(world);
   return world;
 }
 
@@ -375,6 +393,7 @@ export function executeAgentAction(world: World, agent: Agent, action: AgentActi
     case 'deliver':
       return action.targetId === world.hub.id ? deliverCargo(world, agent) :
         resolved(world, agent, 'deliver', 'rejected', 'wrong-hub');
+    case 'drink': return executeDrink(world, agent, action);
     case 'rest':
       // Motivated rest is a real one-tick action, not a new mandatory latch.
       // Preserve the legacy recovery increment/cap and leave hunger/thirst to biology.
@@ -402,6 +421,7 @@ function knowledgeTick(world: World): void {
       const result = decideMotivatedAgent({
         observation, memory, own, policy, biology: agent.biology,
         biologyConfig: world.biology.config, previous: agent.goalState,
+        ...(world.drinking ? { drinking: individualDrinking(world, agent)! } : {}),
       }, world.motivationConfig);
       agent.decision = result.decision;
       agent.goalState = result.nextState;
@@ -510,5 +530,6 @@ export function stepWorld(world: World): void {
 
 export function snapshot(world: World): string {
   // For reproducibility and deterministic regression tests.
-  return JSON.stringify({ ...world, physicalInventory: world.physicalInventory?.snapshot() ?? null });
+  return JSON.stringify({ ...world, physicalInventory: world.physicalInventory?.snapshot() ?? null,
+    ...(world.consumption ? { consumption: world.consumption.snapshot() } : {}) });
 }

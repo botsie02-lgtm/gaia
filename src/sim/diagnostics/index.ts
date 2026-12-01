@@ -116,7 +116,7 @@ export function runDiagnosticSession(input: DiagnosticConfig) {
       t.maxIdleRun = Math.max(t.maxIdleRun, t.idleRun);
       if (a.decision) {
         const kind = a.decision.action.kind;
-        t.intentions[kind]++;
+        if (kind !== 'drink') t.intentions[kind]++;
         if ((kind === 'move' || kind === 'harvest' || kind === 'deliver') && kind !== outcome) t.rejected[kind]++;
         if (outcome === 'move' && a.decision.intention.startsWith('Explore')) t.explorationMoves++;
       }
