@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { PhysicalInventory } from '../.sim-test/inventory/index.js';
 import { sensibleEnergyJ } from '../.sim-test/thermal/index.js';
 import { getMaterial } from '../.sim-test/materials/index.js';
+import { captureConsumption, inspectConsumptionBoundary } from '../.sim-test/diagnostics/consumption-audit.js';
 import { createBiologicalState, advanceBiology } from '../.sim-test/biology/index.js';
 import { PhysicalConsumption, getFoodProfile, SUCROSE_FOOD_PROFILE as F,
   digestiveFoodOwnerId, CONSUMPTION_MASS_QUANTUM_KG as Q } from '../.sim-test/biology/consumption/index.js';
@@ -76,6 +77,13 @@ test('sucrose profile is immutable, narrow and traceable; all legacy materials r
     assert.throws(() => getFoodProfile(id), /Unknown food/);
   }
   assert.throws(() => PhysicalInventory.initialize([{ ...sugar(1), phase: 'liquid' }]), /phase/);
+  // The legacy observer is deliberately scoped to its original five materials.
+  const system = setup([sugar(1)]);
+  const boundary = captureConsumption(system.inventory, system.consumption);
+  assert.throws(() => inspectConsumptionBoundary(boundary, { owners: [
+    { ownerId: FOOD, role: 'other' }, { ownerId: WATER, role: 'source' },
+    { ownerId: 'body-water:2', role: 'body-water' },
+  ] }), /invalid sample/);
 });
 
 test('disabled nutrition preserves legacy snapshot shape and does not infer feeding from food stocks', () => {
