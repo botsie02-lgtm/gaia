@@ -214,12 +214,16 @@ wood/stone and opt-in water sources. No sucrose is spawned automatically.
 Old material records and snapshots retain their definitions.
 
 The existing consumption-audit.ts enumerates wood/stone/water/charcoal/ash
-explicitly; turnover-audit.ts derives its per-material sums from that
-observer, and physical-audit.ts assumes the World resource projection.
-They are scoped to prior fixtures, **not valid complete mass audits for
-nutrition-enabled inventories**. Adding sucrose to a nutrition run without
-extending these audits would omit its mass from those totals. Do not claim
-their success proves nutrition conservation. The standalone nutrition
+explicitly and rejects any other material at its membership guard.
+The additive MaterialId union requires a type-only widening of that tuple
+at the includes call; the emitted JavaScript, runtime guard, enumeration,
+report shape and algorithm are unchanged. turnover-audit.ts derives its
+per-material sums from that observer, and physical-audit.ts assumes the
+World resource projection. They are scoped to prior fixtures, **not valid
+complete mass audits for nutrition-enabled inventories**. Sucrose is
+rejected by the legacy observer rather than silently excluded. The new
+nutrition tests verify that this fail-closed guard is preserved. Do not
+claim their success proves nutrition conservation. The standalone nutrition
 test independently enumerates actual samples, including sucrose, and
 computes gross reference content from the actual mass, not from receipts.
 QA should implement a separate adjacent-boundary ingestion observer,
