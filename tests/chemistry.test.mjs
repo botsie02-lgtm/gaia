@@ -20,11 +20,11 @@ function atoms(records, element) {
 function mass(records) { return records.reduce((s, x) => s + molesToMassKg(x.speciesId, x.amountMol), 0); }
 
 test('referenced species have consistent compositions, molar masses and standard states', () => {
-  assert.deepEqual(Object.keys(SPECIES).sort(), [D, C, M, O]);
-  assert.deepEqual(SPECIES[C].atoms, { C: 1, O: 0 });
-  assert.deepEqual(SPECIES[O].atoms, { C: 0, O: 2 });
-  assert.deepEqual(SPECIES[D].atoms, { C: 1, O: 2 });
-  assert.deepEqual(SPECIES[M].atoms, { C: 1, O: 1 });
+  assert.deepEqual(Object.keys(SPECIES).sort(), [D, C, M, O, 'sucrose-solid', 'sucrose-aqueous', 'glucose-aqueous', 'fructose-aqueous', 'water-liquid'].sort());
+  assert.deepEqual(SPECIES[C].atoms, { C: 1, O: 0, H: 0 });
+  assert.deepEqual(SPECIES[O].atoms, { C: 0, O: 2, H: 0 });
+  assert.deepEqual(SPECIES[D].atoms, { C: 1, O: 2, H: 0 });
+  assert.deepEqual(SPECIES[M].atoms, { C: 1, O: 1, H: 0 });
   assert.deepEqual([C,O,D,M].map(id => getSpecies(id).molarMassMgPerMol), [12011,31998,44009,28010]);
   assert.deepEqual([C,O,D,M].map(id => getSpecies(id).formationEnthalpyJPerMol), [0,0,-393510,-110530]);
   assert.deepEqual([C,O,D,M].map(id => getSpecies(id).phase), ['solid','gas','gas','gas']);
