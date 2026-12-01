@@ -221,3 +221,48 @@ test('same local input and bounded evidence give identical choices despite hidde
  const ar=plan(a),br=plan(b);assert.equal(a.a.observation.waterSources.length,0);assert.equal(b.a.observation.waterSources.length,0);
  assert.deepEqual(ar,br);
 });
+
+test('hard survey cap is independent of geographic progress and raw need is unchanged',()=>{
+ const w=make({seed:42,ticks:10,biology:thirsty,perceptionRange:2,memoryCapacity:32,tickDurationSeconds:300,drinking:false});
+ const a=w.agents[0];const f={w,a,state:createSearchRecoveryState(a.id),d:createDiscoveryState(a.id,w)};
+ const tuning={maxSurveyMoves:2,stallLimit:2,pauseTicks:3};
+ for(let i=0;i<2;i++){
+  const p=plan(f,tuning);assert.equal(p.selectedGoal,'obtain-water');assert.equal(finish(f,p).kind,'move');
+ }
+ const p=plan(f,tuning);
+ assert.equal(p.desiredGoal,'obtain-water');assert.equal(p.evaluations[0].adjustment,'survey-pause');
+ assert.equal(p.evaluations[0].blockedUntil,6);assert.notEqual(p.selectedGoal,'obtain-water');
+ assert.ok(p.nextState.novelSurveys+p.nextState.approachingSurveys>0);
+ finish(f,p);
+ for(let i=4;i<=5;i++){const p=plan(f,tuning);assert.notEqual(p.selectedGoal,'obtain-water');finish(f,p);}
+ const retry=plan(f,tuning);assert.equal(retry.selectedGoal,'obtain-water');
+ assert.equal(retry.nextState.surveyMoves,0);assert.equal(retry.nextState.adaptive.evidence[0].successes,0);
+});
+test('urgent unknown search defers new collection but can actually unload cargo during a pause',()=>{
+ const w=make({seed:42,ticks:10,biology:thirsty,perceptionRange:2,memoryCapacity:32,tickDurationSeconds:300,drinking:false});
+ const a=w.agents[0],d=w.deposits.find(d=>d.amount>=3);
+ Object.assign(a,{x:d.x,y:d.y,energy:100,resting:false});
+ const initial=totals(w);
+ for(let i=0;i<3&&a.cargo.wood+a.cargo.stone<3;i++)
+  assert.equal(executeAgentAction(w,a,{kind:'harvest',targetId:d.id}).kind,'harvest');
+ const cargo=a.cargo.wood+a.cargo.stone;assert.equal(cargo,3);
+ Object.assign(a,{x:w.hub.x,y:w.hub.y,energy:100,resting:false});
+ const f={w,a,state:createSearchRecoveryState(a.id),d:createDiscoveryState(a.id,w)};
+ const first=plan(f,{maxSurveyMoves:1});
+ assert.equal(first.selectedGoal,'obtain-water');assert.equal(finish(f,first).kind,'move');
+ // Test-only relocation between completed boundaries; must not count as survey novelty.
+ Object.assign(a,{x:w.hub.x,y:w.hub.y});
+ const paused=plan(f,{maxSurveyMoves:1});
+ assert.equal(paused.evaluations.find(e=>e.goal==='gather').adjustment,'cargo-return');
+ assert.equal(paused.decision.action.kind,'deliver');assert.equal(finish(f,paused).kind,'deliver');
+ assert.equal(a.cargo.wood+a.cargo.stone,0);assert.deepEqual(totals(w),initial);
+ assert.equal(f.state.returnMoves,0);
+ // Reposition to a still-known actual deposit with stock. Candidate blocks collection,
+ // not the physical transfer authority. No fabricated cargo values enter the policy.
+ const other=w.deposits.find(d=>d.amount>0);
+ Object.assign(a,{x:other.x,y:other.y,energy:100,resting:false});
+ const next=plan(f,{maxSurveyMoves:1});
+ assert.equal(next.base.evaluations.find(e=>e.goal==='gather').decision.action.kind,'harvest');
+ assert.equal(next.evaluations.find(e=>e.goal==='gather').adjustment,'cargo-defer');
+ assert.notEqual(next.decision.action.kind,'harvest');
+});
