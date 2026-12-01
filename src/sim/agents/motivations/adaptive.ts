@@ -21,6 +21,7 @@ export interface GoalEvidence {
   readonly successes: number;
   readonly streak: number;
   readonly retryAt: number;
+  readonly lastAttemptTick: number;
 }
 interface SourceEvidence {
   readonly id: number;
@@ -89,7 +90,7 @@ function sameSource(a: SourceEvidence, b: ObservedWaterSource): boolean {
   return a.id === b.id && a.x === b.x && a.y === b.y && a.availableKg === b.availableKg;
 }
 function blank(g: Goal): GoalEvidence {
-  return { goal: g, unsuccessful: 0, rejected: 0, discoveries: 0, successes: 0, streak: 0, retryAt: 0 };
+  return { goal: g, unsuccessful: 0, rejected: 0, discoveries: 0, successes: 0, streak: 0, retryAt: 0, lastAttemptTick: 0 };
 }
 export function createAdaptiveState(observerId: number, tick = 0): AdaptiveState {
   return restoreAdaptiveState({ version: 1, observerId, lastTick: tick,
@@ -111,12 +112,12 @@ export function restoreAdaptiveState(value: unknown): AdaptiveState {
     throw new RangeError('Invalid adaptive bounds');
   const evidence = value.evidence.map((e: unknown, i: number): GoalEvidence => {
     obj(e);
-    const { goal: g, unsuccessful, rejected, discoveries, successes, streak, retryAt } = e;
+    const { goal: g, unsuccessful, rejected, discoveries, successes, streak, retryAt, lastAttemptTick } = e;
     if (g !== GOALS[i]) throw new TypeError('Invalid evidence ordering');
     int(unsuccessful,0,MAX_COUNT); int(rejected,0,MAX_COUNT); int(discoveries,0,MAX_COUNT);
-    int(successes,0,MAX_COUNT); int(streak,0,ROUTE_BUDGET); int(retryAt);
+    int(successes,0,MAX_COUNT); int(streak,0,ROUTE_BUDGET); int(retryAt); int(lastAttemptTick,0,lastTick);
     if (retryAt > future(lastTick, RETRY_TICKS)) throw new RangeError('Invalid retry tick');
-    return Object.freeze({ goal: g as Goal, unsuccessful, rejected, discoveries, successes, streak, retryAt });
+    return Object.freeze({ goal: g as Goal, unsuccessful, rejected, discoveries, successes, streak, retryAt, lastAttemptTick });
   });
   const ids = new Set<number>();
   const sources = value.sources.map((s: unknown): SourceEvidence => {
@@ -165,16 +166,16 @@ export function resolveAdaptiveFeedback(state: AdaptiveState, feedback: Adaptive
     if (e.goal !== p.goal || (feedback.actual === 'rest' && p.kind !== 'rest')) return e;
     const biologicalSearch = e.goal === 'obtain-water' || e.goal === 'obtain-food';
     const progress = biologicalSearch ? feedback.actual === 'drink' && drink!.relief > 0 :
-      !failed && feedback.actual !== 'idle' && (feedback.actual !== 'move' || e.goal === 'explore');
-    if (progress) return { ...e, successes:inc(e.successes), streak:0, retryAt:0 };
+      !failed && (feedback.actual === 'harvest' || feedback.actual === 'deliver' || feedback.actual === 'rest');
+    if (progress) return { ...e, successes:inc(e.successes), streak:0, retryAt:0, lastAttemptTick:s.lastTick };
     // Ordinary known-target movement is not goal completion, but receives no
     // failure debit unless rejected. Biological travel has a larger finite budget.
-    if (!failed && !biologicalSearch) return e;
+    if (!failed && !biologicalSearch) return { ...e, lastAttemptTick:s.lastTick };
     const streak = Math.min(ROUTE_BUDGET, e.streak + 1);
     const budget = biologicalSearch ? (p.search ? SEARCH_BUDGET : ROUTE_BUDGET) : 3;
     const pause = streak >= budget;
     return { ...e, unsuccessful:inc(e.unsuccessful), rejected:failed ? inc(e.rejected) : e.rejected,
-      streak:pause ? 0 : streak, retryAt:pause ? future(s.lastTick, RETRY_TICKS) : e.retryAt };
+      streak:pause ? 0 : streak, retryAt:pause ? future(s.lastTick, RETRY_TICKS) : e.retryAt, lastAttemptTick:s.lastTick };
   });
   const sources = s.sources.map(x => failed && p.kind === 'drink' && x.id === p.targetId ?
     { ...x, retryAt:future(s.lastTick,REJECT_TICKS) } : x);
@@ -202,9 +203,17 @@ export function decideAdaptiveAgent(input: MotivationInput, previous: AdaptiveSt
     sources = [{ id:v.id,x:v.x,y:v.y,availableKg:v.availableKg,
       retryAt:changed ? 0 : old!.retryAt }, ...sources.filter(x => x.id !== v.id)].slice(0,MAX_SOURCES);
   }
-  const evidence = s.evidence.map(e => e.goal === 'obtain-water' &&
-    (discoveries > 0 || (capacity === true && s.hadCapacity === false)) ?
-    { ...e, discoveries:Math.min(MAX_COUNT,e.discoveries+discoveries), streak:0, retryAt:0 } : e);
+  const reopened = capacity === true && s.hadCapacity === false;
+  if (reopened) sources = sources.map(x => ({ ...x, retryAt:0 }));
+  const evidence = s.evidence.map(e => {
+    if (e.goal === 'obtain-water' && (discoveries > 0 || reopened))
+      return { ...e, discoveries:Math.min(MAX_COUNT,e.discoveries+discoveries), streak:0, retryAt:0 };
+    // A partially used budget must not become a permanent penalty when another
+    // goal wins. After a full interval without attempts, restore the score.
+    if (o.tick-e.lastAttemptTick >= RETRY_TICKS && e.retryAt <= o.tick)
+      return { ...e, streak:0, retryAt:0 };
+    return e;
+  });
 
   // Rejected drink: temporarily exclude that exact source from planning,
   // not from actual perception or memory. New quantity/location lifts delay.
