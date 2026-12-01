@@ -115,3 +115,10 @@ test('finite bounds, representable transfers, deterministic detached output and 
   assert.throws(()=>plan({...base,thermal:[water('a',Number.MAX_VALUE,25,26)]}));
   assert.throws(()=>plan({...base,reaction,accounts:[acct('src',2780,2780,Infinity)]}));
 });
+
+test('a nominally balanced transfer with an unresolved actual account delta is rejected',()=>{
+  const reaction=rx(iso,.12345), q=2780*.12345;
+  assert.throws(()=>plan({...base,reaction,accounts:[acct('large',q,1e9,1e9)]}));
+  const p=plan({...base,reaction,accounts:[acct('exact',q,q,q)]});
+  assert.equal(p.accounts[0].realizedFlowJ,q);audit(p);
+});

@@ -111,7 +111,9 @@ GAIA_ENERGY_EXOTHERMIC, GAIA_ENERGY_ENDOTHERMIC, GAIA_ENERGY_ADIABATIC.
 Run npm test and npm run build. Finite normal doubles only, reject overflow,
 underflow, swallowed summands, below-resolution account transfers, nonclosing
 budgets (64 machine epsilons of largest flow/change scale, no arbitrary
-absolute floor); account transfer resolution additionally 1e-9 relative.
+absolute floor). Each actual representable account delta must independently
+match its requested flow within 64 epsilons of the flow, not of the account
+balance; realized deltas also close the overall budget.
 Extremely ill-conditioned or near-zero net budgets may reject, rather than
 silently invent energy. Exact capacity check is conservative; no tolerance
 permits overdraft. Formation source rounding and Cp uncertainty not propagated.

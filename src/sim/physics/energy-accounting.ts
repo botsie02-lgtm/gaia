@@ -90,6 +90,7 @@ function temperature(t: number, min=20): number {
   return t;
 }
 function materialCapacity(sample: MaterialSample): number {
+  fields(sample,['materialId','phase','massKg','temperatureC']);
   validateSample(sample);
   temperature(sample.temperatureC);
   return positive(multiply(positive(sample.massKg), getMaterial(sample.materialId).specificHeatJPerKgK));
@@ -177,8 +178,12 @@ export function planEnergyBudget(request: EnergyRequest) {
     if (after>capacity || (flow!==0 && (after===before ||
         Math.abs(number(before-after)-flow)/Math.abs(flow)>1e-9)))
       throw new RangeError('Account movement below numerical resolution');
+    const realizedFlowJ=number(before-after);
+    // Check the actual representable balance change against the requested flow.
+    // Do not scale this tolerance to the potentially enormous account balance.
+    near(realizedFlowJ,flow,Math.abs(flow));
     return Object.freeze({id:a.id,channel:a.channel,authorization:a.authorization,
-      capacityJ:capacity,beforeJ:before,afterJ:after,flowJ:flow});
+      capacityJ:capacity,beforeJ:before,afterJ:after,flowJ:flow,realizedFlowJ});
   });
   const channel = (name: EnergyChannel)=>total(accounts.filter(a=>a.channel===name).map(a=>a.flowJ));
   const heatIntoSystemJ=channel('heat'), mechanicalWorkIntoSystemJ=channel('mechanical-work'),
@@ -199,16 +204,21 @@ export function planEnergyBudget(request: EnergyRequest) {
   const scale=Math.max(Math.abs(chemicalChangeJ),Math.abs(reactionSensibleChangeJ),
     ...thermal.map(p=>Math.abs(p.sensibleChangeJ)),inputEnergyJ,outputEnergyJ);
   near(enthalpyChangeJ,netIntoSystemJ,scale);
+  const realizedNonPVJ=total(accounts.filter(a=>a.channel!=='pressure-volume-work').map(a=>a.realizedFlowJ));
+  near(enthalpyChangeJ,realizedNonPVJ,scale);
   const internalEnergyChangeJ=pvWorkBySystemJ===null?null:sum(enthalpyChangeJ,-pvWorkBySystemJ);
-  if (internalEnergyChangeJ!==null) near(internalEnergyChangeJ,sum(netIntoSystemJ,pvIntoSystemJ),
-    Math.max(scale,Math.abs(pvIntoSystemJ)));
+  if (internalEnergyChangeJ!==null) {
+    near(internalEnergyChangeJ,sum(netIntoSystemJ,pvIntoSystemJ),Math.max(scale,Math.abs(pvIntoSystemJ)));
+    near(internalEnergyChangeJ,total(accounts.map(a=>a.realizedFlowJ)),Math.max(scale,Math.abs(pvIntoSystemJ)));
+  }
   return Object.freeze({reference:ENERGY_REFERENCE,chemistry,
     reactionTemperatures:input?Object.freeze({reactantC:input.reactantTemperatureC,productC:input.productTemperatureC}):null,
     thermal:Object.freeze(thermal),accounts:Object.freeze(accounts),
     formationBeforeJ,formationAfterJ,chemicalChangeJ,reactantSensibleJ,productSensibleJ,
     reactionSensibleChangeJ,thermalChangeJ,sensibleChangeJ,enthalpyChangeJ,
     inputEnergyJ,outputEnergyJ,heatIntoSystemJ,mechanicalWorkIntoSystemJ,storageIntoSystemJ,
-    netIntoSystemJ,pvWorkBySystemJ,internalEnergyChangeJ,residualJ:number(enthalpyChangeJ-netIntoSystemJ)});
+    netIntoSystemJ,realizedNonPVJ,pvWorkBySystemJ,internalEnergyChangeJ,
+    residualJ:number(enthalpyChangeJ-realizedNonPVJ)});
 }
 
 export interface AdiabaticRequest {
