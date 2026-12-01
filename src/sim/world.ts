@@ -25,6 +25,8 @@ import { createWorldBiology, resolved, completeAgentTick } from './world-biology
 import type { WorldBiologyOptions, ResolvedAction } from './world-biology.js';
 import { createDrinkingConfig, allocateWaterSources, initializeDrinking, individualDrinking, executeDrink } from './world-drinking.js';
 import type { WorldDrinkingOptions } from './world-drinking.js';
+import { createWorldTurnover, initializeAdaptive, planAdaptive, preflightEnhancedTick } from './world-survival.js';
+import type { WorldTurnoverOptions } from './world-survival.js';
 export type { ResolvedAction } from './world-biology.js';
 export const DEFAULT_TICK_DURATION_SECONDS = DEFAULT_THERMAL_CONFIG.tickDurationSeconds;
 
@@ -48,6 +50,8 @@ export interface WorldOptions {
   /** Disabled by default. True uses explicit scenario defaults. */
   readonly biology?: boolean | WorldBiologyOptions;
   readonly drinking?: false | WorldDrinkingOptions;
+  readonly waterTurnover?: false | WorldTurnoverOptions;
+  readonly adaptive?: boolean;
   /** Omit or false to preserve existing behavior; true uses scenario defaults. */
   readonly thermal?: boolean | Partial<ThermalConfig>;
   readonly resourceMode?: ResourceMode;
@@ -106,6 +110,12 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
     createDrinkingConfig(options.drinking);
   if (drinking && (resourceMode !== 'physical' || !biology || agentMode !== 'motivated'))
     throw new RangeError('Drinking scenario requires physical resources, biology and motivated mode');
+  if (options.adaptive !== undefined && typeof options.adaptive !== 'boolean') throw new RangeError('Invalid adaptive option');
+  const adaptive = options.adaptive === true;
+  if (adaptive && agentMode !== 'motivated') throw new RangeError('Adaptive mode requires motivated policy');
+  const waterTurnover = options.waterTurnover === undefined || options.waterTurnover === false ? undefined :
+    createWorldTurnover(options.waterTurnover,tickDurationSeconds);
+  if (waterTurnover && !drinking) throw new RangeError('Water turnover requires physical drinking');
   const width = WIDTH;
   const height = HEIGHT;
   const hub = { x: Math.floor(width / 2), y: Math.floor(height / 2) };
@@ -116,6 +126,9 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
     ...(thermal ? { thermal } : {}),
     ...(biology ? { biology } : {}),
     ...(drinking ? { drinking } : {}),
+    ...(waterTurnover ? {waterTurnover} : {}),
+    ...(adaptive ? {adaptive:true as const} : {}),
+    ...(waterTurnover || adaptive ? {enhancedTick:{completedTick:0,phase:'ready' as const,agentId:null}} : {}),
     ...(motivationConfig ? { motivationConfig } : {}),
     seed,
     randomState: initialRandomState(seed),
@@ -161,10 +174,11 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
       cargo: { wood: 0, stone: 0 },
       skills: { gathering: createSkillRecord(gatheringSkillConfig) },
       ...(biology && !drinking ? { biology: createBiologicalState(biology.initial) } : {}),
-      ...(motivationConfig ? { goalState: restoreGoalState({
+      ...(motivationConfig && !adaptive ? { goalState: restoreGoalState({
         version: 1, observerId: world.nextEntityId - 1, lastTick: 0, goal: null, sinceTick: 0,
       }) } : {}),
     };
+    if(adaptive) initializeAdaptive(agent);
     world.agents.push(agent);
   }
   // Allocate after agents so their existing IDs/parity (and decisions) stay unchanged.
@@ -184,6 +198,9 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
     configurable: false, writable: false });
   if (motivationConfig) Object.defineProperty(world, 'motivationConfig', { value: motivationConfig,
     enumerable: true, configurable: false, writable: false });
+  if(waterTurnover) Object.defineProperty(world,'waterTurnover',{value:waterTurnover,enumerable:true});
+  if(adaptive) Object.defineProperty(world,'adaptive',{value:true,enumerable:true});
+  if(world.enhancedTick) Object.defineProperty(world,'enhancedTick',{value:world.enhancedTick,enumerable:true});
   if (resourceMode === 'physical') initializePhysicalWorld(world);
   if (drinking) initializeDrinking(world);
   return world;
@@ -378,6 +395,7 @@ function harvest(world: World, agent: Agent, deposit: Deposit): ResolvedAction {
 
 /** Resolve only the requested local action; never substitute a hidden goal. */
 export function executeAgentAction(world: World, agent: Agent, action: AgentAction): ResolvedAction {
+  if(world.enhancedTick?.phase==='failed') throw new Error('Partially completed World is halted');
   if ((world.resourceMode === 'physical' || world.biology) &&
       (!world.agents.includes(agent) || !validPhysicalPosition(world, agent)))
     return resolved(world, agent, action.kind, 'rejected', 'invalid-agent');
@@ -410,6 +428,7 @@ export function executeAgentAction(world: World, agent: Agent, action: AgentActi
 function knowledgeTick(world: World): void {
   const agents = [...world.agents].sort((a,b) => a.id-b.id);
   for (const agent of agents) {
+    if(world.enhancedTick) world.enhancedTick.agentId=agent.id;
     const observation = observeAgent(world, agent.id, { range: world.perceptionRange });
     const memory = agent.memory.update(observation);
     agent.observation = observation;
@@ -418,20 +437,25 @@ function knowledgeTick(world: World): void {
     if (world.agentMode === 'motivated') {
       if (!world.biology || !world.motivationConfig || !agent.biology || !agent.goalState)
         throw new Error('Motivated agent missing initialized individual state');
-      const result = decideMotivatedAgent({
+      const input = {
         observation, memory, own, policy, biology: agent.biology,
         biologyConfig: world.biology.config, previous: agent.goalState,
         ...(world.drinking ? { drinking: individualDrinking(world, agent)! } : {}),
-      }, world.motivationConfig);
-      agent.decision = result.decision;
-      agent.goalState = result.nextState;
-      agent.motivation = Object.freeze({ desiredGoal: result.desiredGoal, selectedGoal: result.selectedGoal,
-        reason: result.reason, evaluations: result.evaluations });
+      };
+      if(world.adaptive) planAdaptive(world,agent,input);
+      else {
+        const result=decideMotivatedAgent(input,world.motivationConfig);
+        agent.decision=result.decision;
+        agent.goalState=result.nextState;
+        agent.motivation=Object.freeze({desiredGoal:result.desiredGoal,selectedGoal:result.selectedGoal,
+          reason:result.reason,evaluations:result.evaluations});
+      }
     } else {
       agent.decision = decideAgent(observation, memory, own, policy);
     }
   }
   for (const agent of agents) {
+    if(world.enhancedTick){world.enhancedTick.phase='action';world.enhancedTick.agentId=agent.id;}
     const outcome = agent.decision ? executeAgentAction(world, agent, agent.decision.action) :
       resolved(world, agent, 'idle');
     completeAgentTick(world, agent, outcome);
@@ -482,12 +506,27 @@ function processHearth(world: World, hearth: Hearth): void {
 
 /** Fixed-step, deterministic simulation. No Date.now/Math.random/DOM access. */
 export function stepWorld(world: World): void {
+  const p=world.enhancedTick;
+  if(!p){stepWorldInternal(world);return;}
+  preflightEnhancedTick(world);
+  p.phase='planning';
+  try {
+    stepWorldInternal(world);
+    p.completedTick=world.tick;p.phase='ready';p.agentId=null;
+  } catch(error) {
+    p.failure=Object.freeze({tick:world.tick,phase:p.phase,agentId:p.agentId});
+    p.phase='failed';
+    throw error;
+  }
+}
+function stepWorldInternal(world: World): void {
   world.tick++;
   if (world.agentMode !== 'legacy') knowledgeTick(world);
   else for (const agent of world.resourceMode === 'physical' ?
     [...world.agents].sort((a,b) => a.id-b.id) : world.agents)
     completeAgentTick(world, agent, act(world, agent));
 
+  if(world.enhancedTick){world.enhancedTick.phase='environment';world.enhancedTick.agentId=null;}
   if (world.structures.length === 0 &&
       world.inventory.wood >= HEARTH_COST.wood &&
       world.inventory.stone >= HEARTH_COST.stone) {
