@@ -9,6 +9,7 @@ import {createHash} from 'node:crypto';
 import {restoreDiscoveryState,observeDiscovery,planDiscovery} from '../.sim-test/agents/navigation/discovery.js';
 import {demo,extendedScenarios,shortScenarios,distant,dose,thirsty} from '../scripts/benchmark-drinking.mjs';
 import {nextStep} from '../.sim-test/world.js';
+import {auditSurvivalWorld} from '../.sim-test/diagnostics/survival-audit.js';
 // World-specific boundary checks reused from world-adaptive-survival.test.mjs;
 // the independent turnover auditor itself is unmodified.
 const base={agentMode:'motivated',resourceMode:'physical',biology:{initial:{hunger:0,thirst:.95,fatigue:0,condition:1}},
@@ -193,27 +194,59 @@ test('discovery is independent opt-in and disabled snapshots are unchanged',()=>
  assert.throws(()=>createWorld(42,{discovery:true}),/motivated/);
  assert.throws(()=>make({discovery:'yes'}),/Invalid discovery/);
 });
-test('observation state advances once even for other goals, only selected survey commits planning state',()=>{
- for(const adaptive of [false,true]){
-  const w=make({adaptive,discovery:true,memoryCapacity:32,drinking:{...base.drinking,sources:[distant(42,20)]}});
-  const replay=make({adaptive,discovery:true,memoryCapacity:32,drinking:{...base.drinking,sources:[distant(42,20)]}});
-  let surveys=0,others=0;
-  for(let i=1;i<=40;i++){
-   const previous=w.agents.map(a=>a.discoveryState);
-   stepWorld(w);stepWorld(replay);
-   for(const [j,a] of w.agents.entries()){
-    const observed=observeDiscovery(previous[j],a.observation);
-    if(a.surveySelection){
-     const proposal=planDiscovery(a.observation,a.memory.snapshot(),observed);
-     assert.deepEqual(a.decision,proposal.decision);
-     assert.deepEqual(a.discoveryState,proposal.nextState);surveys++;
-    }else {assert.deepEqual(a.discoveryState,observed);others++;}
-    assert.deepEqual(restoreDiscoveryState(JSON.parse(JSON.stringify(a.discoveryState))),a.discoveryState);
+// Recompute the exact observation transition from the prior state and the
+// genuine pre-action projection for every individual; only selected proposals
+// may change planning fields. Replay the same complete World independently.
+function observeReplay(label,options,ticks,forceRest=false){
+ const w=make(options),replay=make(options);
+ if(forceRest)for(const world of [w,replay])Object.assign(world.agents.at(-1),{energy:12,resting:false});
+ const counts={survey:0,other:0,knownApproach:0,mandatoryRest:0,ordinary:0,cooldown:0,drink:0};
+ for(let i=1;i<=ticks;i++){
+  const previous=w.agents.map(a=>a.discoveryState);
+  stepWorld(w);stepWorld(replay);
+  for(const [j,a] of w.agents.entries()){
+   const observed=observeDiscovery(previous[j],a.observation),sel=choice(a),o=a.lastOutcome;
+   const evaluation=(sel.base??sel).evaluations.find(e=>e.goal===sel.selectedGoal);
+   if(a.surveySelection){
+    const proposal=planDiscovery(a.observation,a.memory.snapshot(),observed);
+    assert.deepEqual(a.decision,proposal.decision);assert.deepEqual(a.discoveryState,proposal.nextState);
+    assert.equal(evaluation.feasibility,'search-only');assert.equal(o.kind,'move');counts.survey++;
+   }else{assert.deepEqual(a.discoveryState,observed);counts.other++;}
+   if(sel.selectedGoal==='obtain-water'&&evaluation.feasibility==='requestable'&&o.kind==='move'){
+    assert.equal(a.surveySelection,undefined);counts.knownApproach++;
    }
-   assert.equal(snapshot(w),snapshot(replay));
+   if(o.kind==='rest'&&o.reason==='mandatory-rest'){assert.equal(a.surveySelection,undefined);counts.mandatoryRest++;}
+   if(['gather','explore'].includes(sel.selectedGoal)&&['move','harvest','deliver'].includes(o.kind)){
+    assert.equal(a.surveySelection,undefined);counts.ordinary++;
+   }
+   if(o.kind==='drink'){assert.equal(a.surveySelection,undefined);counts.drink++;}
+   const blocked=a.adaptiveArbitration?.evaluations.filter(e=>e.blockedUntil!==null&&
+     sel.base.evaluations.find(b=>b.goal===e.goal)?.feasibility==='search-only')??[];
+   if(blocked.length){
+    assert.ok(!blocked.some(e=>e.goal===sel.selectedGoal));counts.cooldown++;
+   }
+   assert.equal(a.discoveryState.tick,i);assert.deepEqual(restoreDiscoveryState(JSON.parse(JSON.stringify(a.discoveryState))),a.discoveryState);
   }
-  assert.ok(surveys>0&&others>0);
+  assert.equal(snapshot(w),snapshot(replay));
  }
+ console.log('GAIA_DISCOVERY_LIFECYCLE '+JSON.stringify({label,adaptive:!!options.adaptive,ticks,...counts}));
+ return counts;
+}
+test('observation state advances once even for other goals, only selected survey commits planning state',()=>{
+ const distantOptions={discovery:true,memoryCapacity:32,drinking:{...base.drinking,sources:[distant(42,20)]}};
+ // Diagnose the original 40-tick fixture unchanged, in both policy modes.
+ const original=observeReplay('original-distant', {...distantOptions,adaptive:false},40);
+ assert.ok(original.survey>0);
+ observeReplay('original-distant', {...distantOptions,adaptive:true},40);
+ // Different goals must actually be selected, not merely offered. A nearby
+ // accessible source supplies known approaches/drinks and post-relief work;
+ // one explicitly low-energy individual exercises mandatory rest.
+ for(const adaptive of [false,true]){
+  const near=observeReplay('near-rest-work',{discovery:true,adaptive},40,true);
+  assert.ok(near.survey>0&&near.other>0&&near.knownApproach>0&&near.mandatoryRest>0&&near.ordinary>0&&near.drink>0,JSON.stringify(near));
+ }
+ const cooling=observeReplay('distant-cooldown',{...distantOptions,adaptive:true},60);
+ assert.ok(cooling.survey>0&&cooling.other>0&&cooling.cooldown>0,JSON.stringify(cooling));
 });
 test('original seed 42 full World demo and matched opt-in configurations',()=>{
  const {seed,ticks,...opts}=demo;
@@ -235,7 +268,8 @@ test('full World four-policy matrix with and without matched turnover',()=>{
   ['seed99-interior',{...extra,seed:99,drinking:dose([{...interior,massKg:7,temperatureC:20}])}],
   ['seed2026-distant',{...extra,seed:2026,drinking:dose([distant(2026,7)])}],
   shortScenarios().find(([l])=>l==='zero-sight')];
- for(const [label,c] of scenarios)for(const discovery of [false,true])for(const adaptive of [false,true])for(const waterTurnover of [false,turnover]){
+ const selected=process.env.GAIA_EXTENDED_DISCOVERY==='1'?scenarios:scenarios.filter(([label])=>label==='distant'||label==='zero-sight');
+ for(const [label,c] of selected)for(const discovery of [false,true])for(const adaptive of [false,true])for(const waterTurnover of [false,turnover]){
   const {seed,ticks,...opts}=c;
   const w=createWorld(seed,{...opts,biology:opts.biology??true,agentMode:'motivated',resourceMode:'physical',eventCapacity:256,discovery,adaptive,waterTurnover});
   const r=audit(w,ticks);delete r.trace;
@@ -292,4 +326,18 @@ test('discovery partial turnover failure halts without retrying a committed drin
  assert.equal(w.consumption.reservoirMassKg(a.id),.5);const before=snapshot(w);
  assert.throws(()=>stepWorld(w));assert.throws(()=>executeAgentAction(w,a,{kind:'drink',targetId:s.id,sequence:2}));
  assert.equal(snapshot(w),before);
+});
+
+test('merged independent integrated survival auditor accepts discovery and adjacent authority calls',()=>{
+ for(const adaptive of [false,true]){
+  const w=make({discovery:true,adaptive,waterTurnover:turnover,thermal:true,eventCapacity:4096});
+  const r=auditSurvivalWorld(w,40,true);
+  assert.equal(r.report.drinkers,14);assert.equal(r.report.drinks,14);
+  assert.equal(r.report.adjacent.biology,560);
+  assert.equal(r.report.adjacent.drinks,14);
+  assert.equal(r.report.adjacent.positiveLoss+r.report.adjacent.zeroLoss,560);
+  assert.equal(r.report.final.potableWaterKg,13);
+  assert.equal(r.report.final.bodyWaterKg+r.report.final.wasteWaterKg,7);
+  console.log('GAIA_DISCOVERY_INDEPENDENT '+JSON.stringify({adaptive,drinks:r.report.drinks,adjacent:r.report.adjacent,final:r.report.final}));
+ }
 });

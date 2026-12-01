@@ -1,5 +1,12 @@
 import { PhysicalInventory } from '../../inventory/index.js';
 import type { InventoryOperation, SampleId } from '../../inventory/index.js';
+import type { MaterialId, MaterialPhase } from '../../materials/index.js';
+import { digestiveFoodOwnerId, getFoodProfile, SUCROSE_FOOD_PROFILE } from '../nutrition/index.js';
+import type { DigestiveOwnerId, NutritionOptions, NutritionRegistration, NutritionSnapshot,
+  NutritionState } from '../nutrition/index.js';
+export { digestiveFoodOwnerId, getFoodProfile, SUCROSE_FOOD_PROFILE } from '../nutrition/index.js';
+export type { DigestiveOwnerId, NutritionOptions, NutritionRegistration, NutritionSnapshot,
+  NutritionState, FoodProfile, FoodSourceRegistration } from '../nutrition/index.js';
 import { resourceOwnerId } from '../../resource-actions/index.js';
 import type { OwnerKind, ResourceOwnerId } from '../../resource-actions/index.js';
 import { advanceBiology, applyConsumptionOutcome, restoreBiologicalState } from '../index.js';
@@ -38,12 +45,14 @@ export interface ConsumptionSnapshot {
   readonly bodies: readonly BodyConsumptionState[];
   /** Absent in legacy/disabled snapshots, preserving their exact shape. */
   readonly waterTurnover?: WaterTurnoverSnapshot;
+  /** Opt-in feeding metadata; old disabled snapshots have no new fields. */
+  readonly nutrition?: NutritionSnapshot;
 }
 interface ConsumptionRequest {
   readonly agentId: number;
   readonly sourceOwnerId: ResourceOwnerId;
   readonly expectedInventoryRevision: number;
-  /** Exactly lastSequence + 1; retry a failed request with the same sequence. */
+  /** Next sequence for this request kind; retry a failed request with the same sequence. */
   readonly sequence: number;
   readonly massKg: number;
 }
@@ -52,9 +61,7 @@ export interface DrinkingRequest extends ConsumptionRequest {
   readonly materialId: 'water';
   readonly phase: 'liquid';
 }
-/** Future interface only. A validated species-specific food profile and
- * digestion/physical transaction implementation are prerequisites.
- * No currently catalogued material is accepted as food by this module. */
+/** Food identity and phase are specified by the immutable food profile. */
 export interface FeedingRequest extends ConsumptionRequest {
   readonly kind: 'feed';
   readonly foodProfileId: string;
@@ -63,6 +70,31 @@ export interface DrinkingMovement {
   readonly sourceSampleId: SampleId;
   readonly transferredSampleId: SampleId;
   readonly massKg: number;
+}
+export interface FeedingReceipt {
+  readonly version: 1;
+  readonly kind: 'feed';
+  readonly status: 'succeeded';
+  readonly agentId: number;
+  readonly sequence: number;
+  readonly inventoryRevision: number;
+  readonly sourceOwnerId: ResourceOwnerId;
+  readonly digestiveOwnerId: DigestiveOwnerId;
+  readonly foodProfileId: string;
+  readonly biologicalProfileId: string;
+  readonly materialId: 'sucrose';
+  readonly phase: 'solid';
+  readonly massKg: number;
+  readonly digestiveMassKgAfter: number;
+  readonly carbohydrateKg: number;
+  /** Reference metadata of ingested matter, not released heat or usable energy. */
+  readonly ingestedGrossCombustionEnergyJ: number;
+  readonly referenceFoodEnergyJ: number;
+  readonly metabolicEnergyCreditedJ: 0;
+  readonly mappedRelief: number;
+  readonly hungerRelief: number;
+  readonly movements: readonly DrinkingMovement[];
+  readonly physiology: BiologicalState;
 }
 export interface WaterTurnoverReceipt {
   readonly version: 1;
@@ -151,6 +183,22 @@ function copyBody(body: BodyRegistration, sequence: number): BodyConsumptionStat
     physiology: restoreBiologicalState(body.physiology), lastSequence: sequence });
 }
 
+function copyNutrition(entry: NutritionRegistration, sequence: number): NutritionState {
+  object(entry, 'nutrition registration');
+  const { agentId, biologicalProfileId } = entry;
+  const digestiveOwnerId = digestiveFoodOwnerId(agentId);
+  if (biologicalProfileId !== SUCROSE_FOOD_PROFILE.biologicalProfileId) {
+    throw new RangeError('Unsupported biological nutrition profile');
+  }
+  const capacityKg = kg(units(entry.capacityKg, true));
+  const rate = entry.hungerReliefPerKg;
+  if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0 ||
+      !Number.isFinite(capacityKg * rate)) throw new RangeError('Invalid hunger relief per kg');
+  integer(sequence, 0, 'feeding sequence');
+  return Object.freeze({ agentId, biologicalProfileId, digestiveOwnerId, capacityKg,
+    hungerReliefPerKg: rate === 0 ? 0 : rate, lastFeedingSequence: sequence });
+}
+
 // One live consumption authority per inventory object. Weak keys do not retain
 // abandoned worlds. This is a lifecycle guard, not a security or save signature.
 const authorities = new WeakSet<PhysicalInventory>();
@@ -165,9 +213,12 @@ export class PhysicalConsumption {
   readonly #wasteOwners = new Set<WasteWaterOwnerId>();
   readonly #turnover = new Map<number, WaterTurnoverState>();
   readonly #turnoverEnabled: boolean;
+  readonly #nutritionEnabled: boolean;
+  readonly #foodSources = new Map<ResourceOwnerId, string>();
+  readonly #nutrition = new Map<number, NutritionState>();
 
   private constructor(inventory: PhysicalInventory, sourceOwners: readonly ResourceOwnerId[],
-    bodies: readonly BodyConsumptionState[], turnover?: WaterTurnoverSnapshot) {
+    bodies: readonly BodyConsumptionState[], turnover?: WaterTurnoverSnapshot, nutrition?: NutritionSnapshot) {
     if (!(inventory instanceof PhysicalInventory)) throw new TypeError('Expected physical inventory');
     if (authorities.has(inventory)) throw new RangeError('Consumption authority already exists');
     if (!Array.isArray(sourceOwners) || !Array.isArray(bodies)) throw new TypeError('Invalid owner registry');
@@ -207,12 +258,39 @@ export class PhysicalConsumption {
         this.#turnover.set(state.agentId, state);
       }
     }
+    this.#nutritionEnabled = nutrition !== undefined;
+    if (nutrition !== undefined) {
+      object(nutrition, 'nutrition snapshot');
+      if (nutrition.version !== 1 || !Array.isArray(nutrition.sources) || !Array.isArray(nutrition.individuals)) {
+        throw new RangeError('Invalid nutrition registry or version');
+      }
+      for (const source of nutrition.sources) {
+        object(source, 'food source registration');
+        validateSourceOwner(source.sourceOwnerId);
+        const profile = getFoodProfile(source.foodProfileId);
+        if (this.#foodSources.has(source.sourceOwnerId)) throw new RangeError('Duplicate food source');
+        this.#foodSources.set(source.sourceOwnerId, profile.id);
+      }
+      let remainingRevisions = inventory.revision;
+      for (const body of bodies) remainingRevisions -= body.lastSequence;
+      for (const entry of nutrition.individuals) {
+        object(entry, 'nutrition state');
+        const state = copyNutrition(entry, entry.lastFeedingSequence);
+        this.getBody(state.agentId);
+        if (state.digestiveOwnerId !== entry.digestiveOwnerId) throw new RangeError('Invalid digestive owner');
+        if (this.#nutrition.has(state.agentId)) throw new RangeError('Duplicate nutrition registration');
+        if (state.lastFeedingSequence > remainingRevisions) throw new RangeError('Impossible total consumption sequences');
+        remainingRevisions -= state.lastFeedingSequence;
+        this.#digestiveUnits(state);
+        this.#nutrition.set(state.agentId, state);
+      }
+    }
     authorities.add(inventory);
   }
 
   /** Trusted bootstrap only; no samples are created, including body water. */
   static initialize(inventory: PhysicalInventory, sourceOwners: readonly ResourceOwnerId[],
-    registrations: readonly BodyRegistration[], turnover?: WaterTurnoverOptions): PhysicalConsumption {
+    registrations: readonly BodyRegistration[], turnover?: WaterTurnoverOptions, nutrition?: NutritionOptions): PhysicalConsumption {
     if (!Array.isArray(registrations)) throw new TypeError('Expected body registrations');
     let initialTurnover: WaterTurnoverSnapshot | undefined;
     if (turnover !== undefined) {
@@ -221,8 +299,15 @@ export class PhysicalConsumption {
       initialTurnover = { wasteOwners: turnover.wasteOwners,
         individuals: turnover.individuals.map(entry => copyTurnover(entry, 0, 0)) };
     }
+    let initialNutrition: NutritionSnapshot | undefined;
+    if (nutrition !== undefined) {
+      object(nutrition, 'nutrition options');
+      if (!Array.isArray(nutrition.individuals)) throw new TypeError('Expected nutrition registrations');
+      initialNutrition = { version: 1, sources: nutrition.sources,
+        individuals: nutrition.individuals.map(entry => copyNutrition(entry, 0)) };
+    }
     return new PhysicalConsumption(inventory, sourceOwners,
-      registrations.map(body => copyBody(body, 0)), initialTurnover);
+      registrations.map(body => copyBody(body, 0)), initialTurnover, initialNutrition);
   }
 
   /** Restore alongside the matching trusted inventory snapshot, not by
@@ -245,7 +330,7 @@ export class PhysicalConsumption {
       if (body.lastSequence > remainingRevisions) throw new RangeError('Impossible total consumption sequences');
       remainingRevisions -= body.lastSequence;
     }
-    return new PhysicalConsumption(inventory, snapshot.sourceOwners, bodies, snapshot.waterTurnover);
+    return new PhysicalConsumption(inventory, snapshot.sourceOwners, bodies, snapshot.waterTurnover, snapshot.nutrition);
   }
 
   getBody(agentId: number): BodyConsumptionState {
@@ -278,7 +363,16 @@ export class PhysicalConsumption {
     for (const body of bodies) this.#reservoirUnits(body);
     const base = { version: 1 as const, inventoryRevision: this.#inventory.revision,
       sourceOwners: Object.freeze([...this.#sources].sort()), bodies: Object.freeze(bodies) };
-    if (!this.#turnoverEnabled) return Object.freeze(base);
+    const withNutrition = (snapshot: ConsumptionSnapshot): ConsumptionSnapshot => {
+      if (!this.#nutritionEnabled) return Object.freeze(snapshot);
+      const sources = Object.freeze([...this.#foodSources.entries()]
+        .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+        .map(([sourceOwnerId, foodProfileId]) => Object.freeze({ sourceOwnerId, foodProfileId })));
+      const individuals = Object.freeze([...this.#nutrition.values()].sort((a, b) => a.agentId - b.agentId));
+      for (const state of individuals) this.#digestiveUnits(state);
+      return Object.freeze({ ...snapshot, nutrition: Object.freeze({ version: 1 as const, sources, individuals }) });
+    };
+    if (!this.#turnoverEnabled) return withNutrition(base);
     const wasteOwners = Object.freeze([...this.#wasteOwners].sort());
     for (const owner of wasteOwners) this.#wasteUnits(owner);
     const individuals = Object.freeze([...this.#turnover.values()].sort((a, b) => a.agentId - b.agentId));
@@ -287,7 +381,7 @@ export class PhysicalConsumption {
         throw new RangeError('Empty reservoir cannot carry unmet water loss');
       }
     }
-    return Object.freeze({ ...base, waterTurnover: Object.freeze({ wasteOwners, individuals }) });
+    return withNutrition({ ...base, waterTurnover: Object.freeze({ wasteOwners, individuals }) });
   }
 
   getWaterTurnover(agentId: number): WaterTurnoverState {
@@ -318,14 +412,20 @@ export class PhysicalConsumption {
 
   #planWaterTransfer(sourceOwnerId: ResourceOwnerId | BodyWaterOwnerId,
     toOwnerId: BodyWaterOwnerId | WasteWaterOwnerId, requested: number) {
+    return this.#planMaterialTransfer(sourceOwnerId, toOwnerId, requested, 'water', 'liquid', 'Insufficient liquid water');
+  }
+
+  #planMaterialTransfer(sourceOwnerId: ResourceOwnerId | BodyWaterOwnerId,
+    toOwnerId: BodyWaterOwnerId | WasteWaterOwnerId | DigestiveOwnerId, requested: number,
+    materialId: MaterialId, phase: MaterialPhase, insufficient: string) {
     // The owner view is already sorted by stable sample ID. At most one split
-    // is necessary. Non-water samples are never selected, even at the same owner.
+    // is necessary. Other material/phase samples are never selected.
     let remaining = requested;
     const operations: InventoryOperation[] = [];
     const movements: DrinkingMovement[] = [];
     for (const sample of this.#inventory.forOwner(sourceOwnerId)) {
       if (remaining === 0) break;
-      if (sample.materialId !== 'water' || sample.phase !== 'liquid') continue;
+      if (sample.materialId !== materialId || sample.phase !== phase) continue;
       const available = units(sample.massKg, false);
       const take = Math.min(available, remaining);
       let id = sample.sampleId;
@@ -339,7 +439,7 @@ export class PhysicalConsumption {
         transferredSampleId: id, massKg: kg(take) }));
       remaining -= take;
     }
-    if (remaining !== 0) throw new RangeError('Insufficient liquid water');
+    if (remaining !== 0) throw new RangeError(insufficient);
 
     return { operations, movements };
   }
@@ -386,6 +486,80 @@ export class PhysicalConsumption {
       physiology: advanceBiology(body.physiology, durationSeconds, activity, config) });
     this.#bodies.set(agentId, next);
     return next;
+  }
+
+  getNutrition(agentId: number): NutritionState {
+    this.getBody(agentId);
+    const state = this.#nutrition.get(agentId);
+    if (!state) throw new RangeError('Nutrition not registered for individual');
+    return state;
+  }
+
+  #digestiveUnits(state: NutritionState): number {
+    const capacity = units(state.capacityKg, true);
+    let remaining = capacity;
+    for (const sample of this.#inventory.forOwner(state.digestiveOwnerId)) {
+      if (sample.materialId !== SUCROSE_FOOD_PROFILE.materialId || sample.phase !== SUCROSE_FOOD_PROFILE.phase) {
+        throw new RangeError('Digestive reservoir contains incompatible material');
+      }
+      const count = units(sample.massKg, false);
+      if (count > remaining) throw new RangeError('Digestive reservoir exceeds capacity');
+      remaining -= count;
+    }
+    return capacity - remaining;
+  }
+
+  digestiveMassKg(agentId: number): number {
+    return kg(this.#digestiveUnits(this.getNutrition(agentId)));
+  }
+
+  /** Feed only explicitly registered food and individual profiles. Separate
+   * per-kind sequences preserve existing drinking receipt semantics.
+   * No digestion, energy credit, heat, or elapsed biology. */
+  feed(request: FeedingRequest): FeedingReceipt {
+    object(request, 'feeding request');
+    const { kind, foodProfileId, agentId, sequence, expectedInventoryRevision, sourceOwnerId, massKg } = request;
+    if (kind !== 'feed') throw new RangeError('Expected feeding request');
+    const body = this.getBody(agentId);
+    const state = this.getNutrition(agentId);
+    const profile = getFoodProfile(foodProfileId);
+    if (state.biologicalProfileId !== profile.biologicalProfileId) throw new RangeError('Incompatible biological profile');
+    integer(sequence, 1, 'feeding sequence');
+    if (sequence !== state.lastFeedingSequence + 1) throw new RangeError('Duplicate or out-of-order feeding sequence');
+    integer(expectedInventoryRevision, 0, 'inventory revision');
+    if (expectedInventoryRevision !== this.#inventory.revision) throw new RangeError('Stale inventory revision');
+    integer(expectedInventoryRevision + 1, 1, 'next inventory revision');
+    validateSourceOwner(sourceOwnerId);
+    if (this.#foodSources.get(sourceOwnerId) !== profile.id) throw new RangeError('Unregistered food source or profile');
+    const requested = units(massKg, false);
+    const before = this.#digestiveUnits(state);
+    if (requested > units(state.capacityKg, true) - before) throw new RangeError('Insufficient digestive reservoir capacity');
+    const { operations, movements } = this.#planMaterialTransfer(sourceOwnerId, state.digestiveOwnerId,
+      requested, profile.materialId, profile.phase, 'Insufficient food material');
+    const mass = kg(requested);
+    const rawRelief = mass * state.hungerReliefPerKg;
+    if (!Number.isFinite(rawRelief) || (rawRelief === 0 && state.hungerReliefPerKg > 0)) {
+      throw new RangeError('Unrepresentable hunger relief');
+    }
+    const mappedRelief = Math.min(1, rawRelief);
+    const physiology = applyConsumptionOutcome(body.physiology, { kind: 'feed', status: 'succeeded', relief: mappedRelief });
+    const nextBody = Object.freeze({ ...body, physiology });
+    const nextNutrition = Object.freeze({ ...state, lastFeedingSequence: sequence });
+    const receipt: FeedingReceipt = Object.freeze({
+      version: 1, kind: 'feed', status: 'succeeded', agentId, sequence,
+      inventoryRevision: expectedInventoryRevision + 1, sourceOwnerId,
+      digestiveOwnerId: state.digestiveOwnerId, foodProfileId: profile.id, biologicalProfileId: state.biologicalProfileId,
+      materialId: profile.materialId, phase: profile.phase, massKg: mass,
+      digestiveMassKgAfter: kg(before + requested), carbohydrateKg: mass * profile.carbohydrateKgPerKg,
+      ingestedGrossCombustionEnergyJ: mass * profile.grossCombustionEnergyJPerKg,
+      referenceFoodEnergyJ: mass * profile.referenceFoodEnergyJPerKg,
+      metabolicEnergyCreditedJ: 0, mappedRelief, hungerRelief: body.physiology.hunger - physiology.hunger,
+      movements: Object.freeze(movements), physiology,
+    });
+    this.#inventory.transact(expectedInventoryRevision, operations);
+    this.#bodies.set(agentId, nextBody);
+    this.#nutrition.set(agentId, nextNutrition);
+    return receipt;
   }
 
   /** Execute, do not merely intend, a drink. Full requested mass or no change.

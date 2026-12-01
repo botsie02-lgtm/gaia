@@ -60,7 +60,7 @@ export function inspectConsumptionBoundary(state: ConsumptionBoundary, registry:
     requireAudit(Number.isSafeInteger(s.sampleId) && s.sampleId>last && s.sampleId<i.nextSampleId,'sample identity/order');
     last=s.sampleId;
     requireAudit(roles.has(s.ownerId),'orphan owner '+s.ownerId);
-    requireAudit(keys.includes(s.materialId) && s.phase===getMaterial(s.materialId).phase &&
+    requireAudit((keys as readonly string[]).includes(s.materialId) && s.phase===getMaterial(s.materialId).phase &&
       Number.isFinite(s.massKg) && s.massKg>0 && Number.isFinite(s.temperatureC) && s.temperatureC>=-273.15,'invalid sample');
     if(roles.get(s.ownerId)==='body-water') requireAudit(s.materialId==='water' && s.phase==='liquid','incompatible body contents');
   }
