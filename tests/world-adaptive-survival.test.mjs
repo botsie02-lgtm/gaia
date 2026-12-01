@@ -6,6 +6,8 @@ import {restoreAdaptiveState,resolveAdaptiveFeedback} from '../.sim-test/agents/
 import {runMotivatedAudit} from '../.sim-test/diagnostics/motivated-audit.js';
 import {runDrinkingAudit} from '../.sim-test/diagnostics/drinking-audit.js';
 import {getMaterial} from '../.sim-test/materials/index.js';
+import {captureTurnover,auditTurnoverBoundary,auditTurnoverDrink,inspectTurnoverBoundary} from '../.sim-test/diagnostics/turnover-audit.js';
+import {createHash} from 'node:crypto';
 const base={agentMode:'motivated',resourceMode:'physical',biology:{initial:{hunger:0,thirst:.95,fatigue:0,condition:1}},
  perceptionRange:2,tickDurationSeconds:60,drinking:{sources:[{x:27,y:16,massKg:20,temperatureC:20}],doseKg:.5,bodyCapacityKg:1,thirstReliefPerKg:1.6}};
 const turnover={lossMilligramsPerHour:500000};
@@ -14,6 +16,56 @@ const make=(opts={})=>createWorld(42,{...base,...opts});
 const choice=a=>a.adaptiveArbitration??a.motivation;
 const mass=(samples,owner)=>sum(samples.filter(s=>s.ownerId===owner&&s.materialId==='water'),s=>s.massKg);
 const energy=s=>sum(s,x=>x.massKg*getMaterial(x.materialId).specificHeatJPerKgK*(x.temperatureC+273.15));
+// Test-only observation around the actual synchronous authority calls. No
+// production planner, reconstructed intermediate state or replacement authority.
+function adjacentObserver(w){
+ const c=w.consumption,inv=w.physicalInventory;
+ const registry=()=>({owners:[
+  {ownerId:'hub:'+w.hub.id,role:'other'},
+  ...w.deposits.map(d=>({ownerId:'deposit:'+d.id,role:'other'})),
+  ...w.structures.map(s=>({ownerId:'structure:'+s.id,role:'other'})),
+  ...w.agents.map(a=>({ownerId:'agent:'+a.id,role:'other'})),
+  ...w.waterSources.map(s=>({ownerId:'deposit:'+s.id,role:'potable-source'})),
+  ...w.agents.map(a=>({ownerId:'body-water:'+a.id,role:'body-water'})),
+  ...w.agents.map(a=>({ownerId:'waste-water:'+a.id,role:'waste-water'})),
+ ]});
+ const counts={drinks:0,rejectedDrinks:0,losses:0,zeroLosses:0,rejectedLosses:0,biology:0,maxEnergyErrorJ:0};
+ const names=['drink','advanceWaterTurnover','advanceIndividual'];
+ const originals=Object.fromEntries(names.map(k=>[k,c[k]]));
+ const capture=()=>captureTurnover(inv,c,registry());
+ const boundaries=new Map();
+ const record=(result)=>{counts.maxEnergyErrorJ=Math.max(counts.maxEnergyErrorJ,Math.abs(result.energyErrorJ??0));};
+ for(const name of names)c[name]=function(...args){
+  const reg=registry(),before=captureTurnover(inv,c,reg);
+  const id=name==='advanceIndividual'?args[0]:args[0].agentId;
+  let receipt,error,failed=false;
+  try{receipt=originals[name].apply(this,args);}catch(e){failed=true;error=e;}
+  const after=captureTurnover(inv,c,reg);
+  if(name==='drink'){
+   const result=auditTurnoverDrink(before,after,reg,args[0],failed?null:receipt);record(result);
+   counts[failed?'rejectedDrinks':'drinks']++;
+   if(w.enhancedTick.phase==='action'&&!failed)boundaries.set(id,{tick:w.tick,drink:true});
+  }else if(name==='advanceWaterTurnover'){
+   assert.equal(w.enhancedTick.phase,'turnover');
+   const result=auditTurnoverBoundary(before,after,reg,args[0],failed?null:receipt);record(result);
+   counts[failed?'rejectedLosses':receipt.massKg>0?'losses':'zeroLosses']++;
+   if(!failed)boundaries.set(id,{tick:w.tick,loss:true});
+  }else{
+   assert.equal(w.enhancedTick.phase,'biology');
+   assert.deepEqual(boundaries.get(id),{tick:w.tick,loss:true});
+   assert.equal(args[1],w.tickDurationSeconds);
+   assert.equal(failed,false);
+   assert.deepEqual(after.inventory,before.inventory);
+   const expected={...before.consumption,bodies:before.consumption.bodies.map(b=>b.agentId===id?
+    {...b,physiology:advanceBiology(b.physiology,args[1],args[2],args[3])}:b)};
+   assert.deepEqual(after.consumption,expected);
+   counts.biology++;boundaries.delete(id);
+  }
+  if(failed)throw error;
+  return receipt;
+ };
+ return {counts,capture,registry,restore:()=>{for(const name of names)delete c[name];}};
+}
 function audit(w,ticks){
  const inv=w.physicalInventory, c=w.consumption, initial=inv.snapshot(), initialJ=energy(initial.samples);
  const totals=s=>Object.fromEntries(['wood','stone','water'].map(m=>[m,sum(s.filter(x=>x.materialId===m),x=>x.massKg)]));
@@ -108,7 +160,12 @@ test('seed 42 exact autonomous demo and matched enhanced modes with thermal',()=
 test('autonomous repeat after actual capacity release and finite exhaustion',()=>{
  const w=make({adaptive:true,waterTurnover:turnover,tickDurationSeconds:3600,perceptionRange:0,
   drinking:{...base.drinking,sources:[{x:24,y:16,massKg:2,temperatureC:20}],bodyCapacityKg:.5}});
- const a=w.agents[0],r=audit(w,60);
+ const a=w.agents[0],observer=adjacentObserver(w);let r;
+ try{r=audit(w,60);}finally{observer.restore();}
+ assert.deepEqual({...observer.counts,maxEnergyErrorJ:0},{drinks:4,rejectedDrinks:0,losses:4,zeroLosses:836,rejectedLosses:0,biology:840,maxEnergyErrorJ:0});
+ const final=inspectTurnoverBoundary(observer.capture(),observer.registry());
+ assert.equal(final.potableWaterKg,0);assert.equal(final.bodyWaterKg,0);assert.equal(final.wasteWaterKg,2);
+ console.log('GAIA_SURVIVAL_ADJACENT '+JSON.stringify({scenario:'repeat',...observer.counts,final}));
  assert.equal(w.consumption.getBody(a.id).lastSequence,4);assert.equal(r.commits,4);
  assert.equal(r.source,0);assert.equal(r.body,0);assert.equal(r.waste,2);
  assert.ok(r.exhausted<60);assert.equal(r.lossEvents,4);
@@ -130,20 +187,60 @@ test('fractional intervals, zero movement, replay and no elapsed time for direct
 test('partial turnover failure halts without retrying a committed drink',()=>{
  const w=make({waterTurnover:turnover,adaptive:true}),a=w.agents[0],s=w.waterSources[0];
  Object.assign(a,{x:s.x,y:s.y,energy:100,resting:false});
- const fn=w.consumption.advanceWaterTurnover;
- w.consumption.advanceWaterTurnover=()=>{throw new RangeError('injected turnover failure');};
- try{assert.throws(()=>stepWorld(w),/injected/);}finally{w.consumption.advanceWaterTurnover=fn;}
+ const observer=adjacentObserver(w),inv=w.physicalInventory,transact=inv.transact;
+ // Fail the actual loss transaction, not the scheduler or receipt wrapper.
+ let committed;
+ inv.transact=function(...args){
+  if(w.enhancedTick.phase==='turnover'){committed=observer.capture();throw new RangeError('injected turnover transaction failure');}
+  return transact.apply(this,args);
+ };
+ try{assert.throws(()=>stepWorld(w),/injected/);}finally{delete inv.transact;observer.restore();}
+ assert.ok(committed);
+ assert.deepEqual(observer.capture(),committed);
+ assert.equal(observer.counts.drinks,1);assert.equal(observer.counts.rejectedLosses,1);assert.equal(observer.counts.biology,0);
+ assert.equal(w.consumption.getWaterTurnover(a.id).throughMs,0);
+ assert.equal(a.adaptiveState.pending.kind,'drink');
+ assert.equal(a.adaptiveFeedback,undefined);assert.equal(a.lastOutcome,undefined);
+ assert.equal(w.history.query({kind:'biology.drunk'}).length,1);
+ assert.equal(w.history.query({kind:'biology.water_lost'}).length,0);
+ console.log('GAIA_SURVIVAL_FAIL_STOP '+JSON.stringify({agentId:a.id,sequence:w.consumption.getBody(a.id).lastSequence,thirst:a.biology.thirst,
+  throughMs:w.consumption.getWaterTurnover(a.id).throughMs,sourceKg:s.availableKg,bodyKg:w.consumption.reservoirMassKg(a.id),...observer.counts,phase:w.enhancedTick.phase}));
  assert.equal(w.enhancedTick.phase,'failed');assert.equal(w.enhancedTick.completedTick,0);
  assert.equal(w.enhancedTick.failure.phase,'turnover');assert.equal(w.consumption.getBody(a.id).lastSequence,1);
  assert.equal(w.consumption.reservoirMassKg(a.id),.5);const before=snapshot(w);
  assert.throws(()=>stepWorld(w));assert.throws(()=>executeAgentAction(w,a,{kind:'drink',targetId:s.id,sequence:2}));
  assert.equal(snapshot(w),before);
 });
+test('adjacent QA audit observes stable-ID contention, forced rest and zero-rate turnover',()=>{
+ const w=make({waterTurnover:{lossMilligramsPerHour:0},adaptive:true,drinking:{...base.drinking,sources:[{x:27,y:16,massKg:.5,temperatureC:20}]}});
+ const [a,b,...others]=w.agents,s=w.waterSources[0];
+ for(const x of [a,b])Object.assign(x,{x:s.x,y:s.y,energy:100,resting:false});
+ for(const x of others)Object.assign(x,{energy:0,resting:true});
+ w.agents=[b,a,...others];
+ const observer=adjacentObserver(w);let r;
+ try{r=audit(w,1);}finally{observer.restore();}
+ assert.equal(a.lastOutcome.kind,'drink');assert.equal(b.lastOutcome.kind,'rejected');
+ assert.equal(b.adaptiveFeedback.actual,'rejected');assert.equal(b.adaptiveFeedback.drink,undefined);
+ assert.equal(b.adaptiveState.evidence.find(e=>e.goal==='obtain-water').rejected,1);
+ assert.equal(b.adaptiveState.sources.find(v=>v.id===s.id).retryAt,7);
+ assert.ok(others.every(x=>x.lastOutcome.kind==='rest'&&x.lastOutcome.reason==='mandatory-rest'&&x.adaptiveFeedback.actual==='rest'));
+ assert.equal(observer.counts.drinks,1);assert.equal(observer.counts.rejectedDrinks,1);
+ assert.equal(observer.counts.zeroLosses,14);assert.equal(observer.counts.biology,14);
+ assert.equal(r.source,0);assert.equal(r.body,.5);assert.equal(r.waste,0);
+ console.log('GAIA_SURVIVAL_ADJACENT '+JSON.stringify({scenario:'contention-zero-rate',winner:a.id,loser:b.id,...observer.counts,source:r.source,body:r.body,waste:r.waste}));
+});
 test('matched seed 7 nearby and distant finite supply matrix',()=>{
  for(const [location,x,y,temp] of [['near',26,17,20],['distant',1,0,30]])for(const waterTurnover of [false,turnover])for(const adaptive of [false,true]){
   const w=createWorld(7,{...base,biology:true,perceptionRange:2,memoryCapacity:32,tickDurationSeconds:300,eventCapacity:256,
    drinking:{...base.drinking,sources:[{x,y,massKg:7,temperatureC:temp}]},waterTurnover,adaptive});
   const r=audit(w,1000);delete r.trace;
+  const digest=createHash('sha256').update(snapshot(w)).digest('hex');
+  if(!adaptive&&!waterTurnover){
+   assert.equal(digest,location==='near'?'e2125b867afa4ab72fe6084d4051c9c6af238d9658f12cd899fe84b7899798ff':'c901c10d5a43ca30c22d32673c1cf764f1b298a91abaaecf97f8c44a90bc9b1f');
+  }
+  // Record the regression, do not make it a requirement that future policy
+  // improvements must preserve it. The current measured result is in docs.
+  r.snapshotSha256=digest;
   console.log('GAIA_SURVIVAL_MATRIX '+JSON.stringify({location,turnover:!!waterTurnover,adaptive,...r}));
  }
 });
