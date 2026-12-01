@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWorld,stepWorld,nextStep} from '../.sim-test/world.js';
+import {createWorld,stepWorld,nextStep,snapshot} from '../.sim-test/world.js';
+import {createHash} from 'node:crypto';
 import {extendedScenarios,shortScenarios,distant,dose,thirsty,demo} from '../scripts/benchmark-drinking.mjs';
 
 export function scenarios(){
@@ -133,13 +134,16 @@ function controller(c,mode,tuning={},overrides={}){
  if(w.drinking)assert.equal(w.waterSources.reduce((n,s)=>n+s.availableKg,0)+w.agents.reduce((n,a)=>n+w.consumption.reservoirMassKg(a.id),0),initialWater);
  const progress=mode==='old'?null:states.reduce((p,s)=>({novel:p.novel+s.novelSurveys,
   approach:p.approach+s.approachingSurveys,repeated:p.repeated+s.repeatedSurveys}),{novel:0,approach:0,repeated:0});
- return {...report,progress,finalCargo:w.agents.map(a=>a.cargo.wood+a.cargo.stone)};
+ return {...report,progress,finalCargo:w.agents.map(a=>a.cargo.wood+a.cargo.stone),
+  stateDigest:createHash('sha256').update(JSON.stringify({world:snapshot(w),states,discovery:ds})).digest('hex')};
 }
 test('matched old versus candidate: named, held-out, exhausted and unavailable scenarios',()=>{
  for(const [label,c] of scenarios()){
   const old=controller(c,'old'),candidate=controller(c,'candidate');
   console.log('GAIA_RECOVERY_PAIR '+JSON.stringify({label,seed:c.seed,ticks:c.ticks,old,candidate}));
-  if(label==='demo')assert.equal(candidate.drinkers,14);
+  if(label==='demo'||label==='seed7-finite-near')assert.equal(candidate.drinkers,14);
+  if(label==='seed7-finite-distant'||label==='distant')assert.ok(candidate.drinkers>=1);
+  if(label==='seed7-finite-distant')assert.ok(candidate.fullTicks<old.fullTicks);
   if(label==='unavailable')assert.equal(candidate.drinks,0);
   if(label==='exhaustion')assert.ok(candidate.drinks<=2);
   if(label==='99-interior')assert.deepEqual(candidate,controller(c,'candidate'));
