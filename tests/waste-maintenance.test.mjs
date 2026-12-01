@@ -179,3 +179,6 @@ test('completed World harness preserves ordered non-waste material and biologica
  assert.equal(b.physicalInventory.snapshot().samples.length,a.physicalInventory.snapshot().samples.length-3);
  assert.equal(b.consumption.getBody(b.agents[0].id).lastSequence,4);
 });
+
+import { standalone,worlds } from '../scripts/benchmark-waste-maintenance.mjs';
+test('measured standalone maintenance and complete World profile',()=>{standalone();worlds();});
