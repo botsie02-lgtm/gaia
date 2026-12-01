@@ -187,7 +187,7 @@ export function auditFeedingWorld(w:World,ticks:number,adjacentCalls=false){
    for(const [e,isFood] of [[fe,true],[we,false]] as const){
     if(e.targetId===null)continue;
     const dose=isFood?cfg.doseKg:w.drinking?.doseKg;
-    const seen=isFood?fSeen:wSeen,source=seen.find(s=>s.id===e.targetId)??mem.entries.find(m=>m.status!=='absent'&&(isFood?m.value.kind==='food-source':m.value.kind==='water-source')&&m.value.id===e.targetId&&!tiles.has(key(m.value)))?.value;
+    const seen=isFood?fSeen:wSeen,source=seen.find(s=>s.id===e.targetId)??mem.entries.find(m=>m.status!=='absent'&&(m.value.kind==='food-source'||m.value.kind==='water-source')&&(isFood?m.value.kind==='food-source':m.value.kind==='water-source')&&m.value.id===e.targetId&&!tiles.has(key(m.value)))?.value;
     check(dose&&source&&(source.kind==='food-source'||source.kind==='water-source')&&source.availableKg>=dose&&Number.isFinite(routeDistance(p,source,known)),'target lacks reachable local evidence');
     if(source.kind==='food-source')check(source.foodProfileId==='sucrose-crystal-v1'&&source.biologicalProfileId===n.biologicalProfileId,'ineligible target');
     if(sel.selectedGoal===e.goal&&action.kind==='move'&&e.feasibility==='requestable')check(adjacent(p,action.to)&&known.get(key(action.to))!==undefined&&known.get(key(action.to))!=='water'&&routeDistance(action.to,source,known)===routeDistance(p,source,known)-1,'approach not on known shortest route');
