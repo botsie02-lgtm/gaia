@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {stepWorld,snapshot,executeAgentAction} from '../.sim-test/world.js';
 import {auditFeedingWorld,attachFeedingObserver,feedingCapture,feedingRegistry} from '../.sim-test/diagnostics/integrated-feeding-audit.js';
 import {auditFeedingBoundary,auditNutritionDrink} from '../.sim-test/diagnostics/nutrition-audit.js';
-import {base,foodAt,waterAt,turnover,mixed,make,shortMatrix,measure} from '../scripts/benchmark-integrated-feeding.mjs';
+import {base,foodAt,waterAt,turnover,mixed,make,shortMatrix,extendedMatrix,measure} from '../scripts/benchmark-integrated-feeding.mjs';
 const place=(a,s)=>Object.assign(a,{x:s.x,y:s.y,energy:100,resting:false});
 const replay=c=>{const w=make(c);for(let i=0;i<c.ticks;i++)stepWorld(w);return snapshot(w);};
 test('independent seed42 demo, four policies, adjacent authority and deterministic full snapshot',()=>{
@@ -63,4 +63,26 @@ test('partial tick fail-stop after committed feed, at loss and elapsed biology b
   const saved=snapshot(w);assert.throws(()=>stepWorld(w));assert.throws(()=>executeAgentAction(w,a,{kind:'feed',targetId:w.foodSources[0].id,sequence:2,foodProfileId:w.foodSources[0].foodProfileId}));assert.equal(snapshot(w),saved);
   console.log('GAIA_INTEGRATED_FEEDING_FIXTURE '+JSON.stringify({label:'fail-'+phase,counts:obs.counts,completedTick:w.enhancedTick.completedTick,sequence:c.getNutrition(a.id).lastFeedingSequence,digestiveKg:c.digestiveMassKg(a.id),cursor:c.getWaterTurnover(a.id).throughMs}));
  }
+});
+
+test('actual adjacent positive mixed relief, zero sight and hidden-source noninterference',()=>{
+ const w=make({...base,drinking:waterAt(),waterTurnover:turnover,adaptive:true,discovery:true,biology:{initial:mixed}});
+ for(const a of w.agents)place(a,w.foodSources[0]);
+ const r=auditFeedingWorld(w,4,true).report;
+ assert.ok(r.hungerRelief>0&&r.thirstRelief>0);
+ assert.equal(r.adjacent.feeds,r.feeds);assert.equal(r.adjacent.drinks,r.drinks);assert.equal(r.adjacent.biology,56);
+ assert.equal(r.adjacent.positiveLoss+r.adjacent.zeroLoss,56);
+ const z=make({...base,perceptionRange:0,discovery:true,adaptive:true,feeding:foodAt({x:24,y:16})});
+ const q=auditFeedingWorld(z,3,true).report;assert.equal(q.feeders,1);assert.equal(q.actual.move??0,0);assert.equal(q.surveyFood,0);
+ const a=make({...base,feeding:foodAt({x:30,y:17}),adaptive:true,discovery:true}),b=make({...base,feeding:foodAt({x:22,y:18},4),adaptive:true,discovery:true});
+ for(const x of [a,b])place(x.agents[0],{x:26,y:15});
+ auditFeedingWorld(a,1,false);auditFeedingWorld(b,1,false);
+ assert.deepEqual(a.agents[0].observation.foodSources,[]);assert.deepEqual(b.agents[0].observation.foodSources,[]);
+ assert.deepEqual(a.agents[0].decision,b.agents[0].decision);
+ assert.deepEqual(a.agents[0].memory.snapshot(),b.agents[0].memory.snapshot());
+ assert.deepEqual(a.agents[0].discoveryState,b.agents[0].discoveryState);
+ console.log('GAIA_INTEGRATED_FEEDING_FIXTURE '+JSON.stringify({label:'positive-mixed',feeds:r.feeds,drinks:r.drinks,hungerRelief:r.hungerRelief,thirstRelief:r.thirstRelief,adjacent:r.adjacent,zeroSightFeeders:q.feeders,zeroSightMoves:q.actual.move??0}));
+});
+if(process.env.GAIA_EXTENDED_FEEDING==='1')test('optional extended integrated feeding capture and complete replay',()=>{
+ for(const [label,c] of extendedMatrix()){const r=measure(label,c);assert.equal(r.finalSnapshot,replay(c));}
 });
