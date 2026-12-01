@@ -202,8 +202,9 @@ retry), partial/whole identities, full capacity, no automatic digestion,
 incompatible profiles/owners/phases, actual staged transaction rollback,
 mixed drinking/feeding/turnover, numerical limits, zero relief, paired
 restoration and disabled snapshot shape. The existing materials test's
-exact catalog list and combustible predicate are extended for the sixth
-entry; all other assertions and tests remain.
+exact catalog list, data-quality predicate and combustible predicate are
+extended for the sixth entry; all existing material expectations and
+other assertions and tests remain.
 
 ## Integration contract and audit boundaries
 
