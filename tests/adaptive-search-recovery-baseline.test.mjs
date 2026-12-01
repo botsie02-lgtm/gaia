@@ -80,6 +80,9 @@ test('full World pre-change search baseline: original, discovery only, adaptive 
 import {executeAgentAction} from '../.sim-test/world.js';
 import {completeAgentTick} from '../.sim-test/world-biology.js';
 import {individualDrinking} from '../.sim-test/world-drinking.js';
+import {individualFeeding} from '../.sim-test/world-feeding.js';
+import {SUCROSE_FOOD_PROFILE as F} from '../.sim-test/biology/consumption/index.js';
+import {advanceBiology,rankMotivations} from '../.sim-test/biology/index.js';
 import {observeAgent} from '../.sim-test/perception/index.js';
 import {createDiscoveryState,observeDiscovery,planDiscovery} from '../.sim-test/agents/navigation/discovery.js';
 import {createAdaptiveState,decideAdaptiveAgent,resolveAdaptiveFeedback} from '../.sim-test/agents/motivations/adaptive.js';
@@ -88,12 +91,17 @@ const inputFor=(w,a)=>{const observation=observeAgent(w,a.id,{range:w.perception
  a.observation=observation;
  return {observation,memory:a.memory.update(observation),own:{energy:a.energy,resting:a.resting,cargo:{...a.cargo}},
   biology:a.biology,biologyConfig:w.biology.config,policy:{width:w.width,height:w.height,cargoLimit:3},
-  ...(w.drinking?{drinking:individualDrinking(w,a)}:{})};};
+  ...(w.drinking?{drinking:individualDrinking(w,a)}:{}),
+  ...(w.feeding?{feeding:individualFeeding(w,a)}:{})};};
 const project=(a,action,o)=>{
  if(o.drinking){assert.equal(o.drinking.agentId,a.id);assert.equal(o.drinking.sequence,action.sequence);
   assert.equal(o.drinking.sourceOwnerId,'deposit:'+action.targetId);}
+ if(o.feeding){assert.equal(action.kind,'feed');assert.equal(o.feeding.agentId,a.id);
+  assert.equal(o.feeding.sequence,action.sequence);assert.equal(o.feeding.foodProfileId,action.foodProfileId);
+  assert.equal(o.feeding.sourceOwnerId,'deposit:'+action.targetId);}
  return {agentId:a.id,tick:o.tick,requested:o.requested,actual:o.kind,status:o.status,
  ...(o.drinking?{drink:{targetId:action.targetId,sequence:o.drinking.sequence,relief:o.drinking.thirstRelief}}:{}),
+ ...(o.feeding?{feed:{targetId:action.targetId,sequence:o.feeding.sequence,relief:o.feeding.hungerRelief}}:{}),
  ...(o.kind==='move'?{movedTo:{x:a.x,y:a.y}}:{})};
 };
 const totals=w=>{const t={};for(const s of w.physicalInventory.snapshot().samples)t[s.materialId]=(t[s.materialId]??0)+s.massKg;return t;};
@@ -269,4 +277,182 @@ test('urgent unknown search defers new collection but can actually unload cargo 
  assert.equal(next.base.evaluations.find(e=>e.goal==='gather').decision.action.kind,'harvest');
  assert.equal(next.evaluations.find(e=>e.goal==='gather').adjustment,'cargo-defer');
  assert.notEqual(next.decision.action.kind,'harvest');
+});
+
+const foodSource={x:27,y:16,materialId:F.materialId,foodProfileId:F.id,massKg:4,temperatureC:25};
+const foodConfig={sources:[foodSource],biologicalProfileId:F.biologicalProfileId,doseKg:.125,
+ digestiveCapacityKg:.25,hungerReliefPerKg:1.6};
+const mixedConfig={seed:42,ticks:100,biology:{initial:{hunger:.95,thirst:.95,fatigue:0,condition:1}},
+ perceptionRange:2,memoryCapacity:32,tickDurationSeconds:300,
+ drinking:dose([{x:27,y:16,massKg:20,temperatureC:20}],.5),feeding:foodConfig};
+const foodEval=p=>p.base.evaluations.find(e=>e.goal==='obtain-food');
+const foodEvidence=s=>s.adaptive.evidence.find(e=>e.goal==='obtain-food');
+const waterEvidence=s=>s.adaptive.evidence.find(e=>e.goal==='obtain-water');
+const place=(a,p)=>Object.assign(a,{x:p.x,y:p.y,energy:100,resting:false});
+function mixedFixture(overrides={}){
+ const w=make({...mixedConfig,...overrides}),a=w.agents[0];
+ return {w,a,state:createSearchRecoveryState(a.id),d:createDiscoveryState(a.id,w)};
+}
+function rawNeeds(p,bio,config){
+ const m=rankMotivations(bio,config);
+ assert.equal(foodEval(p).urgency,m.find(x=>x.kind==='feed').urgency);
+ assert.equal(p.base.evaluations[0].urgency,m.find(x=>x.kind==='drink').urgency);
+}
+test('mixed actual consumption preserves independent sequences, shared survey reset and saturation',()=>{
+ const f=mixedFixture(),{w,a}=f,c=w.consumption;
+ const initial=totals(w);
+ place(a,{x:24,y:16});
+ // A successful unknown survey accumulates an episode but no relief.
+ const survey=plan(f);assert.equal(survey.selectedGoal,'obtain-water');
+ assert.equal(finish(f,survey).kind,'move');assert.equal(f.state.surveyMoves,1);
+ // Controlled relocation at a completed boundary, not a discovery claim.
+ place(a,w.foodSources[0]);
+ const drink=plan(f);assert.equal(drink.decision.action.kind,'drink');
+ assert.equal(drink.nextState.adaptive.pending.sequence,1);
+ const d=finish(f,drink);assert.equal(d.drinking.sequence,1);assert.equal(f.state.surveyMoves,0);
+ assert.equal(c.getNutrition(a.id).lastFeedingSequence,0);
+ for(let seq=1;seq<=2;seq++){
+  const p=plan(f);assert.equal(p.decision.action.kind,'feed');
+  assert.equal(p.decision.action.sequence,seq);assert.equal(p.decision.action.foodProfileId,F.id);
+  assert.equal(p.nextState.adaptive.pending.sequence,seq);
+  assert.deepEqual(restoreSearchRecoveryState(JSON.parse(JSON.stringify(p.nextState))),p.nextState);
+  const q=finish(f,p);assert.equal(q.kind,'feed');assert.equal(q.feeding.sequence,seq);assert.ok(q.feeding.hungerRelief>0);
+  assert.equal(c.getBody(a.id).lastSequence,1);assert.equal(c.getNutrition(a.id).lastFeedingSequence,seq);
+  const fb=project(a,p.decision.action,q);
+  assert.throws(()=>resolveSearchRecoveryFeedback(f.state,fb));
+  assert.throws(()=>resolveSearchRecoveryFeedback(p.nextState,{...fb,feed:{...fb.feed,sequence:seq+1}}));
+  assert.throws(()=>resolveSearchRecoveryFeedback(p.nextState,{...fb,feed:{...fb.feed,targetId:w.waterSources[0].id}}));
+  assert.throws(()=>resolveSearchRecoveryFeedback(p.nextState,{...fb,feed:undefined,drink:fb.feed}));
+ }
+ assert.equal(foodEvidence(f.state).successes,2);assert.equal(waterEvidence(f.state).successes,1);
+ for(let i=0;i<30;i++){
+  const p=plan(f);rawNeeds(p,a.biology,w.biology.config);
+  assert.equal(foodEval(p).feasibility,'blocked');assert.equal(p.base.evaluations[0].feasibility,'blocked');
+  assert.notEqual(p.selectedGoal,'obtain-food');assert.notEqual(p.selectedGoal,'obtain-water');
+  assert.ok(!['feed','drink'].includes(p.decision.action.kind));finish(f,p);
+ }
+ assert.equal(c.digestiveMassKg(a.id),.25);assert.equal(c.reservoirMassKg(a.id),.5);
+ assert.equal(c.getNutrition(a.id).lastFeedingSequence,2);assert.equal(c.getBody(a.id).lastSequence,1);
+ assert.deepEqual(totals(w),initial);
+ console.log('GAIA_RECOVERY_MIXED_SEQUENCE '+JSON.stringify({foodSequence:2,waterSequence:1,
+  digestiveKg:.25,bodyWaterKg:.5,blockedTicks:30,hunger:a.biology.hunger,thirst:a.biology.thirst}));
+});
+test('actual positive feed resets shared episode; zero relief commit counts no success and saturation blocks',()=>{
+ for(const reliefPerKg of [1.6,0]){
+  const f=mixedFixture({biology:{initial:{hunger:.95,thirst:0,fatigue:0,condition:1}},
+   feeding:{...foodConfig,digestiveCapacityKg:.125,hungerReliefPerKg:reliefPerKg}});
+  const {w,a}=f,c=w.consumption;place(a,{x:24,y:16});
+  const first=plan(f);assert.equal(first.selectedGoal,'obtain-food');
+  assert.equal(finish(f,first).kind,'move');assert.equal(f.state.surveyMoves,1);
+  place(a,w.foodSources[0]);const before=a.biology;
+  // Known feed remains eligible even when the generic survey cap is reached.
+  const p=plan(f,{maxSurveyMoves:1});
+  assert.equal(p.decision.action.kind,'feed');assert.ok(p.nextState.retryAt>w.tick);
+  const o=finish(f,p);assert.equal(o.kind,'feed');assert.equal(o.feeding.massKg,.125);
+  assert.equal(c.getNutrition(a.id).lastFeedingSequence,1);assert.equal(c.getBody(a.id).lastSequence,0);
+  assert.deepEqual(a.biology,advanceBiology(o.feeding.physiology,w.tickDurationSeconds,
+   {kind:'idle',status:'succeeded'},w.biology.config));
+  if(reliefPerKg>0){
+   assert.ok(o.feeding.hungerRelief>0);assert.ok(o.feeding.physiology.hunger<before.hunger);
+   assert.equal(f.state.surveyMoves,0);assert.equal(f.state.retryAt,0);
+   assert.equal(foodEvidence(f.state).successes,1);
+  }else{
+   assert.equal(o.feeding.hungerRelief,0);assert.equal(o.feeding.physiology.hunger,before.hunger);
+   assert.equal(f.state.surveyMoves,1);assert.equal(f.state.retryAt,p.nextState.retryAt);
+   assert.equal(foodEvidence(f.state).successes,0);assert.equal(foodEvidence(f.state).unsuccessful,2);
+   assert.equal(foodEvidence(f.state).rejected,0);
+  }
+  const next=plan(f,{maxSurveyMoves:1});rawNeeds(next,a.biology,w.biology.config);
+  assert.equal(foodEval(next).feasibility,'blocked');assert.notEqual(next.selectedGoal,'obtain-food');
+  assert.notEqual(next.decision.action.kind,'feed');
+ }
+});
+test('real rejected feed restricts its source, unchanged stamp stays excluded, changed evidence reopens',()=>{
+ const f=mixedFixture({biology:{initial:{hunger:.95,thirst:0,fatigue:0,condition:1}}});
+ const {w,a}=f,s=w.foodSources[0],c=w.consumption;place(a,s);
+ const p=plan(f);assert.equal(p.decision.action.kind,'feed');
+ const before=totals(w),mass=s.availableKg,bio=a.biology;
+ place(a,{x:s.x-1,y:s.y});
+ const o=finish(f,p);assert.equal(o.kind,'rejected');assert.equal(o.feeding,undefined);
+ assert.deepEqual(a.biology,advanceBiology(bio,w.tickDurationSeconds,{kind:'idle',status:'failed'},w.biology.config));
+ assert.equal(c.getNutrition(a.id).lastFeedingSequence,0);assert.equal(c.digestiveMassKg(a.id),0);
+ assert.equal(s.availableKg,mass);assert.equal(foodEvidence(f.state).rejected,1);
+ assert.equal(f.state.nutrition.sources.find(v=>v.id===s.id).retryAt,7);
+ assert.equal(f.state.adaptive.sources.find(v=>v.id===w.waterSources[0].id).retryAt,0);
+ place(a,s);const retry=plan(f);assert.notEqual(retry.decision.action.kind,'feed');
+ assert.equal(retry.nextState.nutrition.sources.find(v=>v.id===s.id).retryAt,7);finish(f,retry);
+ const b=w.agents[1];place(b,s);
+ assert.equal(executeAgentAction(w,b,{kind:'feed',targetId:s.id,sequence:1,foodProfileId:F.id}).kind,'feed');
+ place(a,s);const reopened=plan(f);assert.equal(reopened.decision.action.kind,'feed');
+ assert.equal(reopened.decision.action.sequence,1);
+ assert.equal(reopened.nextState.nutrition.sources.find(v=>v.id===s.id).retryAt,0);
+ assert.equal(finish(f,reopened).kind,'feed');assert.deepEqual(totals(w),before);
+ assert.equal(c.getNutrition(a.id).lastFeedingSequence,1);assert.equal(c.getBody(a.id).lastSequence,0);
+ assert.throws(()=>restoreSearchRecoveryState({...f.state,nutrition:{...f.state.nutrition,sources:Array(9).fill(f.state.nutrition.sources[0])}}));
+});
+test('contested final food dose with mixed water preserves actual per-agent sequence and exhaustion evidence',()=>{
+ const w=make({...mixedConfig,biology:{initial:{hunger:.95,thirst:.5,fatigue:0,condition:1}},
+  feeding:{...foodConfig,sources:[{...foodSource,massKg:.125}]}});
+ const [a,b]=w.agents,s=w.foodSources[0],c=w.consumption;
+ const fixtures=[a,b].map(a=>({w,a,state:createSearchRecoveryState(a.id),d:createDiscoveryState(a.id,w)}));
+ for(const a of [a,b])place(a,s);
+ const initial=totals(w);w.tick=1;
+ const plans=fixtures.map(f=>{const input=inputFor(w,f.a);f.d=observeDiscovery(f.d,input.observation);
+  const p=decideSearchRecovery(input,f.state,f.d);f.d=p.discoveryState;return p;});
+ assert.ok(plans.every(p=>p.decision.action.kind==='feed'&&p.decision.action.sequence===1));
+ assert.equal(finish(fixtures[0],plans[0]).kind,'feed');assert.equal(finish(fixtures[1],plans[1]).kind,'rejected');
+ assert.equal(s.availableKg,0);assert.equal(c.getNutrition(a.id).lastFeedingSequence,1);
+ assert.equal(c.getNutrition(b.id).lastFeedingSequence,0);assert.equal(c.digestiveMassKg(b.id),0);
+ assert.equal(foodEvidence(fixtures[1].state).rejected,1);
+ const next=plan(fixtures[1]);assert.equal(foodEval(next).targetId,null);assert.notEqual(next.decision.action.kind,'feed');
+ assert.equal(next.nextState.nutrition.sources.find(v=>v.id===s.id).availableKg,0);
+ assert.deepEqual(totals(w),initial);
+});
+function mixedPopulation(){
+ const w=make(mixedConfig,{adaptive:false,discovery:false,thermal:false,waterTurnover:false});
+ const states=w.agents.map(a=>createSearchRecoveryState(a.id)),ds=w.agents.map(a=>createDiscoveryState(a.id,w));
+ const initial=totals(w),c=w.consumption,feeders=new Set(),drinkers=new Set();
+ let feeds=0,drinks=0,hungerRelief=0,thirstRelief=0,blockedFood=0,blockedWater=0,rest=0,rejected=0;
+ w.agents.at(-1).energy=12;
+ for(let tick=1;tick<=mixedConfig.ticks;tick++){
+  w.tick=tick;
+  const plans=w.agents.map((a,i)=>{
+   const input=inputFor(w,a);ds[i]=observeDiscovery(ds[i],input.observation);
+   const p=decideSearchRecovery(input,states[i],ds[i]);ds[i]=p.discoveryState;
+   rawNeeds(p,a.biology,w.biology.config);
+   if(input.feeding.freeCapacityKg<input.feeding.doseKg){
+    blockedFood++;assert.equal(foodEval(p).feasibility,'blocked');assert.notEqual(p.selectedGoal,'obtain-food');
+   }
+   if(input.drinking.freeCapacityKg<input.drinking.doseKg){
+    blockedWater++;assert.equal(p.base.evaluations[0].feasibility,'blocked');assert.notEqual(p.selectedGoal,'obtain-water');
+   }
+   return p;
+  });
+  for(const [i,a] of w.agents.entries()){
+   const p=plans[i],seqF=c.getNutrition(a.id).lastFeedingSequence,seqW=c.getBody(a.id).lastSequence;
+   const o=executeAgentAction(w,a,p.decision.action);completeAgentTick(w,a,o);
+   states[i]=resolveSearchRecoveryFeedback(p.nextState,project(a,p.decision.action,o));
+   assert.equal(c.getNutrition(a.id).lastFeedingSequence,seqF+Number(o.kind==='feed'));
+   assert.equal(c.getBody(a.id).lastSequence,seqW+Number(o.kind==='drink'));
+   if(o.kind==='feed'){feeds++;feeders.add(a.id);hungerRelief+=o.feeding.hungerRelief;}
+   if(o.kind==='drink'){drinks++;drinkers.add(a.id);thirstRelief+=o.drinking.thirstRelief;}
+   if(o.kind==='rest'&&o.reason==='mandatory-rest')rest++;
+   if(o.kind==='rejected')rejected++;
+   assert.equal(states[i].adaptive.pending,null);
+   assert.ok(a.memory.size<=w.memoryCapacity);
+  }
+  w.deposits=w.deposits.filter(d=>d.amount>0);
+  assert.deepEqual(totals(w),initial);
+ }
+ const foodKg=w.foodSources.reduce((n,s)=>n+s.availableKg,0),digestiveKg=w.agents.reduce((n,a)=>n+c.digestiveMassKg(a.id),0);
+ const waterKg=w.waterSources.reduce((n,s)=>n+s.availableKg,0),bodyKg=w.agents.reduce((n,a)=>n+c.reservoirMassKg(a.id),0);
+ assert.equal(foodKg+digestiveKg,initial.sucrose);assert.equal(waterKg+bodyKg,initial.water);
+ return {feeds,drinks,feeders:feeders.size,drinkers:drinkers.size,hungerRelief,thirstRelief,blockedFood,blockedWater,
+  rest,rejected,foodKg,digestiveKg,waterKg,bodyKg,
+  stateDigest:createHash('sha256').update(JSON.stringify({world:snapshot(w),states,ds})).digest('hex')};
+}
+test('mixed population matched controller deterministic replay and actual finite mass accounting',()=>{
+ const r=mixedPopulation();assert.deepEqual(r,mixedPopulation());
+ assert.ok(r.feeds>0&&r.drinks>0&&r.blockedFood>0&&r.blockedWater>0&&r.rest>0);
+ console.log('GAIA_RECOVERY_MIXED_POPULATION '+JSON.stringify(r));
 });
