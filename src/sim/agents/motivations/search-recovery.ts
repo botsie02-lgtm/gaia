@@ -24,6 +24,8 @@ const MAX_PAUSE=32;
 const MAX_MOVES=128;
 const MAX_COUNT=65535;
 const MAX_COVERAGE=64*65535;
+const MAX_FOOD_SOURCES=8;
+const FOOD_RETRY_TICKS=6;
 const integer=(v:unknown,min=0,max=Number.MAX_SAFE_INTEGER):number=>{
   if(typeof v!=='number'||!Number.isSafeInteger(v)||v<min||v>max)throw new RangeError('Invalid recovery integer');
   return v;
@@ -40,11 +42,26 @@ export function createRecoveryTuning(options:Partial<RecoveryTuning>={}):Recover
   if(typeof progressCredit!=='boolean'||typeof cargoRecovery!=='boolean')throw new TypeError('Invalid recovery flags');
   return Object.freeze({maxSurveyMoves,stallLimit,pauseTicks,progressCredit,cargoRecovery});
 }
+/** Stable source IDs have immutable profiles in the current World contract.
+ * Food stamps are separate from water, and never authorize movement. */
+interface FoodStamp {
+  readonly id:number;
+  readonly x:number;
+  readonly y:number;
+  readonly availableKg:number;
+  readonly retryAt:number;
+}
+interface FoodRecovery {
+  readonly hadCapacity:boolean;
+  readonly sources:readonly FoodStamp[];
+}
 /** Existing adaptive authority is retained for source rejection/receipt evidence.
  * These extra scalars concern opportunity cost and geographic progress only. */
 export interface SearchRecoveryState {
   readonly version:1;
   readonly adaptive:AdaptiveState;
+  /** Absent in water-only v1 snapshots; initialized only for registered feeding. */
+  readonly nutrition?:FoodRecovery;
   readonly surveyMoves:number;
   readonly stagnantMoves:number;
   readonly retryAt:number;
@@ -89,10 +106,28 @@ function copyPoint(p:Point|null):Point|null{
   if(p===null)return null;
   object(p);integer(p.x);integer(p.y);return Object.freeze({x:p.x,y:p.y});
 }
+function restoreFoodRecovery(value:unknown,tick:number):FoodRecovery|undefined{
+  if(value===undefined)return undefined;
+  object(value);const n=value as FoodRecovery;
+  if(typeof n.hadCapacity!=='boolean'||!Array.isArray(n.sources)||n.sources.length>MAX_FOOD_SOURCES)
+    throw new RangeError('Invalid food recovery state');
+  const ids=new Set<number>();
+  const sources=n.sources.map(v=>{
+    object(v);integer(v.id,1);integer(v.x);integer(v.y);
+    integer(v.retryAt,0,future(tick,FOOD_RETRY_TICKS));
+    if(typeof v.availableKg!=='number'||!Number.isSafeInteger(v.availableKg*1024)||v.availableKg<0||ids.has(v.id))
+      throw new RangeError('Invalid food source stamp');
+    ids.add(v.id);return Object.freeze({id:v.id,x:v.x,y:v.y,availableKg:v.availableKg,retryAt:v.retryAt});
+  });
+  return Object.freeze({hadCapacity:n.hadCapacity,sources:Object.freeze(sources)});
+}
 export function restoreSearchRecoveryState(value:unknown):SearchRecoveryState{
   object(value);const s=value as SearchRecoveryState;
   if(s.version!==1)throw new RangeError('Unknown recovery version');
   const adaptive=restoreAdaptiveState(s.adaptive);
+  const nutrition=restoreFoodRecovery(s.nutrition,adaptive.lastTick);
+  if(adaptive.pending?.kind==='feed'&&!nutrition?.sources.some(v=>v.id===adaptive.pending!.targetId))
+    throw new RangeError('Pending feed requires its local source stamp');
   integer(s.surveyMoves,0,MAX_MOVES);integer(s.stagnantMoves,0,MAX_MOVES);
   integer(s.retryAt,0,future(adaptive.lastTick,MAX_PAUSE));
   integer(s.returnMoves,0,MAX_RETURN);integer(s.returnRetryAt,0,future(adaptive.lastTick,MAX_PAUSE));
@@ -110,7 +145,7 @@ export function restoreSearchRecoveryState(value:unknown):SearchRecoveryState{
       throw new RangeError('Invalid recovery pending shape');
     pending=Object.freeze({to,survey,returning:s.pending.returning});
   }
-  return Object.freeze({version:1,adaptive,surveyMoves:s.surveyMoves,stagnantMoves:s.stagnantMoves,
+  return Object.freeze({version:1,adaptive,...(nutrition?{nutrition}:{}),surveyMoves:s.surveyMoves,stagnantMoves:s.stagnantMoves,
     retryAt:s.retryAt,returnMoves:s.returnMoves,returnRetryAt:s.returnRetryAt,
     novelSurveys:s.novelSurveys,approachingSurveys:s.approachingSurveys,repeatedSurveys:s.repeatedSurveys,
     surveyAfterMove,pending});
@@ -140,8 +175,33 @@ export function decideSearchRecovery(input:MotivationInput,previous:SearchRecove
      discovery.width!==input.policy.width||discovery.height!==input.policy.height||
      discovery.lastPosition?.x!==o.observer.x||discovery.lastPosition?.y!==o.observer.y)
     throw new RangeError('Recovery requires consecutive resolved individual observations');
+  // The merged adaptive authority handles water stamps and both receipt kinds.
+  // Retain food rejection evidence separately, without editing observation/memory.
+  let nutrition=s.nutrition;
+  let adaptiveInput=s.adaptive,policyInput=input;
+  if(input.feeding){
+    const f=input.feeding,capacity=f.freeCapacityKg>=f.doseKg;
+    const reopened=capacity&&nutrition?.hadCapacity===false;
+    let foodSources=[...(nutrition?.sources??[])],discoveries=0;
+    for(const v of [...(o.foodSources??[])].sort((a,b)=>a.id-b.id)){
+      const old=foodSources.find(x=>x.id===v.id);
+      const changed=!old||old.x!==v.x||old.y!==v.y||old.availableKg!==v.availableKg;
+      if(changed&&capacity&&v.biologicalProfileId===f.biologicalProfileId&&v.availableKg>=f.doseKg)discoveries++;
+      foodSources=[{id:v.id,x:v.x,y:v.y,availableKg:v.availableKg,retryAt:changed?0:old!.retryAt},
+        ...foodSources.filter(x=>x.id!==v.id)].slice(0,MAX_FOOD_SOURCES);
+    }
+    if(reopened)foodSources=foodSources.map(v=>({...v,retryAt:0}));
+    nutrition={hadCapacity:capacity,sources:foodSources};
+    if(discoveries||reopened)adaptiveInput=restoreAdaptiveState({...s.adaptive,
+      evidence:s.adaptive.evidence.map(e=>e.goal==='obtain-food'?{...e,
+        discoveries:Math.min(MAX_COUNT,e.discoveries+discoveries),streak:0,retryAt:0}:e)});
+    const excluded=new Set(foodSources.filter(v=>v.retryAt>o.tick).map(v=>v.id));
+    if(excluded.size)policyInput={...input,observation:{...o,
+      ...(o.foodSources?{foodSources:o.foodSources.filter(v=>!excluded.has(v.id))}:{})},
+      memory:{...input.memory,entries:input.memory.entries.filter(e=>e.value.kind!=='food-source'||!excluded.has(e.value.id))}};
+  }
   // Reuse existing adaptive validation, current-source correction and exclusion.
-  const old=decideAdaptiveAgent(input,s.adaptive,c);
+  const old=decideAdaptiveAgent(policyInput,adaptiveInput,c);
   const base=old.base;
   let {surveyMoves,stagnantMoves,retryAt,returnMoves,returnRetryAt,novelSurveys,approachingSurveys,repeatedSurveys}=s;
   if(s.surveyAfterMove){
@@ -164,7 +224,7 @@ export function decideSearchRecovery(input:MotivationInput,previous:SearchRecove
   if(returnMoves>=MAX_RETURN&&returnRetryAt===0)returnRetryAt=future(o.tick,tuning.pauseTicks);
   const needs=base.evaluations.filter(e=>e.goal==='obtain-water'||e.goal==='obtain-food');
   const urgentSearch=needs.some(e=>e.urgency>=.55&&isSearch(e));
-  const knownWater=needs.some(e=>e.goal==='obtain-water'&&e.feasibility==='requestable');
+  const knownSurvival=needs.some(e=>e.feasibility==='requestable');
   const cargo=input.own.cargo.wood+input.own.cargo.stone;
   const cooling=retryAt>o.tick;
   const evaluations=Object.freeze(base.evaluations.map((e):RecoveryEvaluation=>{
@@ -179,7 +239,7 @@ export function decideSearchRecovery(input:MotivationInput,previous:SearchRecove
     if(tuning.cargoRecovery&&urgentSearch&&isCollection(e)){
       score=null;adjustment='cargo-defer';
     }
-    if(tuning.cargoRecovery&&urgentSearch&&!knownWater&&isReturn(e)&&cargo>0&&
+    if(tuning.cargoRecovery&&urgentSearch&&!knownSurvival&&isReturn(e)&&cargo>0&&
       a.score!==null&&returnRetryAt<=o.tick&&(cooling||e.decision?.action.kind==='deliver')){
       // Only a real known return opportunity. Never invent a hub or drop cargo.
       score=Math.max(a.score,.72);adjustment='cargo-return';
@@ -211,11 +271,18 @@ export function decideSearchRecovery(input:MotivationInput,previous:SearchRecove
       e.status!=='absent'&&e.value.kind==='water-source'&&e.value.id===chosen.targetId)?.value;
     if(v?.kind==='water-source')sources=[{id:v.id,x:v.x,y:v.y,availableKg:v.availableKg,retryAt:0},...sources].slice(0,8);
   }
+  if(nutrition&&chosen?.goal==='obtain-food'&&chosen.targetId!==null&&
+      !nutrition.sources.some(v=>v.id===chosen.targetId)){
+    const v=o.foodSources?.find(v=>v.id===chosen.targetId)??input.memory.entries.find(e=>
+      e.status!=='absent'&&e.value.kind==='food-source'&&e.value.id===chosen.targetId)?.value;
+    if(v?.kind==='food-source')nutrition={...nutrition,sources:[{id:v.id,x:v.x,y:v.y,
+      availableKg:v.availableKg,retryAt:0},...nutrition.sources].slice(0,MAX_FOOD_SOURCES)};
+  }
   const adaptive=restoreAdaptiveState({...old.nextState,commitment,sources,pending:{
     goal:selected,kind:decision.action.kind,targetId:chosen?.targetId??null,
-    sequence:decision.action.kind==='drink'?decision.action.sequence:null,search,
+    sequence:decision.action.kind==='drink'||decision.action.kind==='feed'?decision.action.sequence:null,search,
   }});
-  const nextState=restoreSearchRecoveryState({version:1,adaptive,surveyMoves,stagnantMoves,retryAt,
+  const nextState=restoreSearchRecoveryState({version:1,adaptive,...(nutrition?{nutrition}:{}),surveyMoves,stagnantMoves,retryAt,
     returnMoves,returnRetryAt,novelSurveys,approachingSurveys,repeatedSurveys,surveyAfterMove:null,
     pending:{to:decision.action.kind==='move'?decision.action.to:null,survey:search?stamp(discoveryState):null,
       returning:chosen!==undefined&&isReturn(chosen)&&evaluations.find(e=>e.goal===selected)?.adjustment==='cargo-return'}});
@@ -238,9 +305,17 @@ export function resolveSearchRecoveryFeedback(state:SearchRecoveryState,feedback
     if(feedback.actual==='move')surveyAfterMove={...p.survey,to:p.to!};
     else stagnantMoves=Math.min(MAX_MOVES,stagnantMoves+1);
   }
-  if(feedback.actual==='drink'&&feedback.drink!.relief>0){surveyMoves=0;stagnantMoves=0;retryAt=0;}
+  // Actual positive relief from either authority ends the shared survey episode.
+  // A committed zero-relief feed advances only the real physical sequence;
+  // merged adaptive feedback records it as unsuccessful, not rejected.
+  if(feedback.actual==='drink'&&feedback.drink!.relief>0||feedback.actual==='feed'&&feedback.feed!.relief>0){
+    surveyMoves=0;stagnantMoves=0;retryAt=0;
+  }
+  const nutrition=s.nutrition&&feedback.actual==='rejected'&&s.adaptive.pending!.kind==='feed'?
+    {...s.nutrition,sources:s.nutrition.sources.map(v=>v.id===s.adaptive.pending!.targetId?
+      {...v,retryAt:future(adaptive.lastTick,FOOD_RETRY_TICKS)}:v)}:s.nutrition;
   if(feedback.actual==='deliver'){returnMoves=0;returnRetryAt=0;}
   else if(p.returning&&feedback.actual!=='rest')returnMoves=Math.min(MAX_RETURN,returnMoves+1);
-  return restoreSearchRecoveryState({...s,adaptive,surveyMoves,stagnantMoves,retryAt,
+  return restoreSearchRecoveryState({...s,adaptive,...(nutrition?{nutrition}:{}),surveyMoves,stagnantMoves,retryAt,
     returnMoves,returnRetryAt,surveyAfterMove,pending:null});
 }
