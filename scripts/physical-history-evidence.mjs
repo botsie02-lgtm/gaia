@@ -115,17 +115,18 @@ export function verifyReferences(records){
  return {failures,retired:[...retired],historicalRetired:[...new Set(historical)],revision:rev};
 }
 export function buildEvidence(captured,settings){
- const {start,end,records}=captured,id=start.state.streamId;
+ const {start,end,records,midpoint=null}=captured,id=start.state.streamId;
  const streams={},roots={};let encodeMs=0,compressionMs=0;
  for(const k of names){const r=buildStream(id,k,records[k],settings);streams[k]=r.archive;roots[k]=r.root;encodeMs+=r.encodeMs;compressionMs+=r.compressionMs;}
- const manifest={version:1,streamId:id,start:start.hash,end:end.hash,roots};
- const archive={manifest,start,end,streams};
+ const manifest={version:1,streamId:id,start:start.hash,end:end.hash,midpoint:midpoint?.hash??null,roots};
+ const archive={manifest,start,end,midpoint,streams};
  return {archive,root:digest(manifest),encodeMs,compressionMs,bytes:bytes(archive)};
 }
-export function openEvidence(archive,root,midpoint=null){
+export function openEvidence(archive,root){
+ const {midpoint}=archive;
  const m=archive.manifest;assert.equal(digest(m),root,'evidence manifest integrity');
  assert.equal(m.version,1);equal(Object.keys(m.roots).sort(),[...names].sort());
- assert.equal(archive.start.hash,m.start);assert.equal(archive.end.hash,m.end);
+ assert.equal(archive.start.hash,m.start);assert.equal(archive.end.hash,m.end);assert.equal(midpoint?.hash??null,m.midpoint);
  const records={};let decompressionMs=0,decodeMs=0;
  for(const k of names){
   const stream=archive.streams[k];assert.equal(stream.manifest.streamId,m.streamId);assert.equal(stream.manifest.stream,k);
