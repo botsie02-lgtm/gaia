@@ -36,10 +36,25 @@ const CANDIDATE_FORMATION=Object.freeze({
   'sucrose-solid':-2226690,'sucrose-aqueous':-2220840,'water-liquid':-285830,
   'glucose-aqueous':-1262190,'fructose-aqueous':-1259410,
 });
+// Pin identities and mass conventions alongside the formation data. These are
+// not newly calibrated masses, nor a replacement for the production registry.
+const SPECIES_IDENTITY=Object.freeze({
+  'carbon-graphite':Object.freeze({phase:'solid',molarMassMgPerMol:12011}),
+  oxygen:Object.freeze({phase:'gas',molarMassMgPerMol:31998}),
+  'carbon-dioxide':Object.freeze({phase:'gas',molarMassMgPerMol:44009}),
+  'carbon-monoxide':Object.freeze({phase:'gas',molarMassMgPerMol:28010}),
+  'sucrose-solid':Object.freeze({phase:'solid',molarMassMgPerMol:342297}),
+  'sucrose-aqueous':Object.freeze({phase:'aqueous',molarMassMgPerMol:342297}),
+  'water-liquid':Object.freeze({phase:'liquid',molarMassMgPerMol:18015}),
+  'glucose-aqueous':Object.freeze({phase:'aqueous',molarMassMgPerMol:180156}),
+  'fructose-aqueous':Object.freeze({phase:'aqueous',molarMassMgPerMol:180156}),
+});
+const SOLUTION_SPECIES=Object.freeze(['sucrose-solid','sucrose-aqueous','water-liquid',
+  'glucose-aqueous','fructose-aqueous'] as const);
 const common=Object.freeze({temperatureK:298.15,pressurePa:100000,
   energyBasis:'constant-pressure-enthalpy' as const,
   pureSolid:'pure crystalline standard phase',pureLiquid:'pure liquid standard phase',
-  sensibleReferenceK:298.15,nonPVWorkModeled:false});
+  sensibleReferenceK:298.15});
 const hydrolysisSource='Goldberg, Tewari & Ahluwalia (1989), PMID 2722882';
 const diluteSource='Terekhova et al. (2004), doi:10.1016/j.tca.2003.09.005';
 const excessSource='IUPAC 1974, PAC 40, 391–454, VI/5';
@@ -50,14 +65,16 @@ export const REFERENCE_CONTRACTS=Object.freeze({
   [LEGACY_REFERENCE_ID]:Object.freeze({...common,schemaVersion:1 as const,id:LEGACY_REFERENCE_ID,
     scope:'legacy-formation-network' as const,gas:'pure ideal gas standard state',
     aqueous:'chemical ideal dilute, legacy unit molarity convention',
-    formationJPerMol:LEGACY_FORMATION,dissolutionJPerMol:2060,
+    formationJPerMol:LEGACY_FORMATION,speciesIdentity:SPECIES_IDENTITY,dissolutionJPerMol:2060,
     dissolutionMeaning:'formal difference only; not validated dissolution heat',
     finiteExcessModel:null,provenance:legacySources,
     validity:'Existing reference planner and authorized graphite experiments only; dissolution/hydrolysis physical coupling unsupported'}),
   [LOCAL_REFERENCE_ID]:Object.freeze({...common,schemaVersion:1 as const,id:LOCAL_REFERENCE_ID,
     scope:'isolated-calorimetric-experiment' as const,gas:null,
     aqueous:'local binary dilute sucrose-water endpoint, not a formation network',
-    formationJPerMol:null,dissolutionJPerMol:6140,
+    formationJPerMol:null,speciesIdentity:Object.freeze({
+      'sucrose-solid':SPECIES_IDENTITY['sucrose-solid'],'sucrose-aqueous':SPECIES_IDENTITY['sucrose-aqueous'],
+      'water-liquid':SPECIES_IDENTITY['water-liquid']}),dissolutionJPerMol:6140,
     dissolutionMeaning:'direct dilute approximation, not global formation difference',
     finiteExcessModel:null,provenance:Object.freeze(['Ramos et al. (2005), doi:10.1016/j.ijpharm.2005.04.027',
       'Gao & Rytting (1997)','Sprint 009 binary model and Sprint 010 isolated physical experiment']),
@@ -65,7 +82,10 @@ export const REFERENCE_CONTRACTS=Object.freeze({
   [CANDIDATE_REFERENCE_ID]:Object.freeze({...common,schemaVersion:1 as const,id:CANDIDATE_REFERENCE_ID,
     scope:'candidate-five-species-network' as const,gas:null,
     aqueous:'chemical ideal dilute, unit molality standard with limiting partial molar enthalpy',
-    formationJPerMol:CANDIDATE_FORMATION,dissolutionJPerMol:5850,
+    formationJPerMol:CANDIDATE_FORMATION,speciesIdentity:Object.freeze({
+      'sucrose-solid':SPECIES_IDENTITY['sucrose-solid'],'sucrose-aqueous':SPECIES_IDENTITY['sucrose-aqueous'],
+      'water-liquid':SPECIES_IDENTITY['water-liquid'],'glucose-aqueous':SPECIES_IDENTITY['glucose-aqueous'],
+      'fructose-aqueous':SPECIES_IDENTITY['fructose-aqueous']}),dissolutionJPerMol:5850,
     dissolutionMeaning:'measured dilute proxy for limiting enthalpy, not exact infinite dilution',
     finiteExcessModel:Object.freeze({id:'iupac-sucrose-binary-excess-v1',temperatureK:298.15,
       maxMolalityMolPerKg:2,linearJkgPerMol2:563.2,quadraticJkg2PerMol3:-29.50,source:excessSource}),
@@ -105,7 +125,16 @@ export function assertReferenceCombination(operation:ReferenceOperation,stamps:r
   if(!supported)throw new RangeError('Unsupported operation for thermochemical reference');
   return referenceStamp(first);
 }
+function verifySpeciesIdentity(speciesIds:readonly SpeciesId[]):void {
+  for(const s of speciesIds){
+    const actual=getSpecies(s),expected=SPECIES_IDENTITY[s];
+    if(actual.phase!==expected.phase||actual.molarMassMgPerMol!==expected.molarMassMgPerMol||
+      actual.molarMassKgPerMol!==expected.molarMassMgPerMol/1e6)
+      throw new RangeError('Runtime species identity no longer matches reference version');
+  }
+}
 function verifyLegacyRegistry():void {
+  verifySpeciesIdentity(SPECIES_IDS);
   if(CHEMICAL_REFERENCE.temperatureK!==298.15||CHEMICAL_REFERENCE.pressurePa!==100000||
     CHEMICAL_REFERENCE.convention!=='standard-formation-enthalpy'||
     SPECIES_IDS.length!==Object.keys(LEGACY_FORMATION).length||
@@ -114,14 +143,19 @@ function verifyLegacyRegistry():void {
     throw new RangeError('Runtime formation registry no longer matches legacy reference version');
 }
 function verifyCandidate():void {
+  verifySpeciesIdentity(SOLUTION_SPECIES);
   const c=SOLUTION_THERMOCHEMISTRY_REFERENCE;
   if(c.id!==CANDIDATE_REFERENCE_ID||c.temperatureK!==298.15||c.pressurePa!==100000||
+    c.convention!=='chemical-standard-ideal-dilute-solute-pure-solvent'||
     c.dissolutionJPerMol!==5850||c.hydrolysisJPerMol!==-14930||
+    c.isomerizationJPerMol!==2780||c.netHydrolysisOfCrystalJPerMol!==-9080||
+    Object.keys(c.formationJPerMol).length!==SOLUTION_SPECIES.length||
     Object.keys(CANDIDATE_FORMATION).some(k=>{
       const s=k as keyof typeof CANDIDATE_FORMATION;return c.formationJPerMol[s]!==CANDIDATE_FORMATION[s];
     }))throw new RangeError('Runtime candidate no longer matches reference version');
 }
 function verifyLocal():void {
+  verifySpeciesIdentity(['sucrose-solid','sucrose-aqueous','water-liquid']);
   if(LOCAL_SOLUTION_ENERGY!=='local-direct-dissolution-reference'||
     SOLUTION_REFERENCE.model!=='binary-sucrose-water-v1'||SOLUTION_REFERENCE.diluteDissolutionJPerMol!==6140||
     SOLUTION_REFERENCE.temperatureC!==25||SOLUTION_REFERENCE.pressurePa!==100000||
@@ -148,13 +182,40 @@ export function planVersionedLocalBudget(stamp:ReferenceStamp,request:Dissolutio
   if(request.mode!=='energy-budget')throw new RangeError('Expected local energy-budget request');
   return Object.freeze({reference,budget:planSucroseDissolution(request),executable:false as const});
 }
+// Validate the actual delegated reference and excess values against the
+// pinned manifest. A changed coefficient must not masquerade as this version.
+// The tolerance is solely arithmetic, not experimental accuracy.
+function verifyNumber(actual:number,expected:number):void {
+  if(!Number.isFinite(actual)||!Number.isFinite(expected)||
+    Math.abs(actual-expected)>64*Number.EPSILON*Math.max(Math.abs(actual),Math.abs(expected)))
+    throw new RangeError('Delegated budget no longer matches reference version');
+}
 export function planVersionedCandidateBinary(stamp:ReferenceStamp,request:BinaryDissolutionBudgetRequest) {
   const reference=assertReferenceCombination('candidate-binary-budget',[stamp]);verifyCandidate();
-  return Object.freeze({reference,budget:planBinaryDissolutionReferenceBudget(request),executable:false as const});
+  const budget=planBinaryDissolutionReferenceBudget(request);
+  const manifest=REFERENCE_CONTRACTS[CANDIDATE_REFERENCE_ID],model=manifest.finiteExcessModel;
+  const n=request.crystalNg/342297000000,m=n/(request.solventWaterNg/1e12);
+  const excess=model.linearJkgPerMol2*m+model.quadraticJkg2PerMol3*m*m;
+  if(budget.referenceId!==reference.referenceId||budget.temperatureMilliC!==25000||
+    budget.pressurePa!==100000||budget.executable!==false||m>model.maxMolalityMolPerKg+4*Number.EPSILON)
+    throw new RangeError('Delegated binary reference boundary changed');
+  verifyNumber(budget.soluteMol,n);verifyNumber(budget.molalityMolPerKgWater,m);
+  verifyNumber(budget.diluteReferenceJ,n*manifest.dissolutionJPerMol);
+  verifyNumber(budget.excessJPerMol,excess);verifyNumber(budget.excessEnthalpyJ,n*excess);
+  return Object.freeze({reference,budget,executable:false as const});
 }
 export function planVersionedCandidateChain(stamp:ReferenceStamp,request:ReferenceChainRequest) {
   const reference=assertReferenceCombination('candidate-reference-chain',[stamp]);verifyCandidate();
-  return Object.freeze({reference,budget:planDissolutionHydrolysisReferenceChain(request),executable:false as const});
+  const budget=planDissolutionHydrolysisReferenceChain(request);
+  const expected=referenceHessCycle(reference),extent=BigInt(request.extentMicromol);
+  if(budget.referenceId!==reference.referenceId||budget.executable!==false||
+    BigInt(budget.dissolutionReferenceMicroJ)!==extent*BigInt(expected.dissolutionJPerMol)||
+    BigInt(budget.hydrolysisReferenceMicroJ)!==extent*BigInt(expected.hydrolysisJPerMol)||
+    BigInt(budget.netReferenceMicroJ)!==extent*BigInt(expected.netJPerMol)||
+    budget.finiteChainHeatJ!==null||budget.finiteHydrolysisHeatJ!==null||budget.productMixedExcessJ!==null||
+    budget.mixedSolutionHeatCapacityJPerK!==null||budget.mixedSolutionDensityKgPerM3!==null)
+    throw new RangeError('Delegated reference chain boundary changed');
+  return Object.freeze({reference,budget,executable:false as const});
 }
 
 export interface HistoricalProvenance {

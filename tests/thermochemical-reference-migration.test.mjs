@@ -31,6 +31,10 @@ test('immutable distinct reference datasets and standard states; production unch
  assert.equal(contracts[L].formationJPerMol['sucrose-solid'],-2222900);
  assert.equal(contracts[C].formationJPerMol['sucrose-solid'],-2226690);
  assert.equal(contracts[D].formationJPerMol,null);
+ assert.deepEqual(contracts[L].speciesIdentity['carbon-dioxide'],{phase:'gas',molarMassMgPerMol:44009});
+ assert.equal(Object.keys(contracts[C].speciesIdentity).length,5);
+ assert.equal(contracts[C].speciesIdentity['sucrose-aqueous'].phase,'aqueous');
+ assert.ok(Object.isFrozen(contracts[L].speciesIdentity['water-liquid']));
  assert.equal(contracts[D].finiteExcessModel,null);
  assert.equal(contracts[C].finiteExcessModel.linearJkgPerMol2,563.2);
  for(const id of [L,D,C]){
@@ -84,6 +88,9 @@ test('candidate binary finite excess and pure-feed sensible terms independently 
  near(q.initialSensibleJ,initial);near(q.requiredHeatIntoSystemJ,6383.7-initial);
  assert.throws(()=>binary(stamp(D),bin));assert.throws(()=>binary(stamp(L),bin));
  assert.throws(()=>binary(stamp(C),{...bin,crystalNg:684594000001}));
+ assert.equal(binary(stamp(C),{...bin,crystalNg:684594000000}).budget.molalityMolPerKgWater,2);
+ const tiny=binary(stamp(C),{...bin,crystalNg:1}).budget;
+ near(tiny.diluteReferenceJ,5850/342297000000,1e-20);
  assert.deepEqual(binary(stamp(C),bin),binary(clone(stamp(C)),clone(bin)));
  console.log('GAIA_REFERENCE_MIGRATION_BINARY '+JSON.stringify(p));
 });

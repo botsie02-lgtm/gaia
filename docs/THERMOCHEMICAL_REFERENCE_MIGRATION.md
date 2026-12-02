@@ -62,11 +62,15 @@ and sensible reference 298.15 K:
   Separate IUPAC binary excess model at 25 C, 0<m<=2 mol/kg, pure
   feeds 20–30 C, final exactly 25 C. Mixed-sugar finite heat unsupported.
 
-Manifests contain source/validity labels and immutable literal values.
+Manifests contain source/validity labels, immutable literal formation values,
+and phase/rounded molar-mass identities for the supported species.
 Never define an old version from whatever mutable/current registry happens
-to exist. Legacy and candidate wrappers check runtime formation values
-before delegation; local wrapper checks the existing model and reference
-constants. Changing any reference, coefficient, property domain or
+to exist. Legacy and candidate wrappers check runtime formation values and
+species identities before delegation; local wrapper checks identities,
+model and reference constants. Candidate wrappers also independently compare
+delegated reference/excess terms against the pinned manifest, and verify
+the chain retains unsupported mixed heat/volume/Cp fields as null.
+Changing any reference, coefficient, property domain or
 formation table requires reviewed new version and tests, not relabeling.
 The existing upstream planners remain unchanged. A stamp is
 {schemaVersion:1, referenceId:<known ID>}; assertReferenceCombination
@@ -123,7 +127,7 @@ that discard tags. Record exact actual adjacent boundaries at migration.
 
 ## Reproducible reference results and sensitivity
 
-ReferenceHessCycle derives from the pinned formation numbers, not authored
+referenceHessCycle derives from the pinned formation numbers, not authored
 net heat. Candidate +5850/-14930/-9080 J/mol; legacy +2060/-14930/-12870.
 At fixed extent 1 mol candidate solid formation differs by -3790 J/mol;
 dissolution demand difference +3790, local direct vs legacy +4080,
