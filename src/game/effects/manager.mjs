@@ -24,7 +24,7 @@ export class EffectManager {
   #density=1; #reduced=false; #budget=0;
   constructor(settings={}) { this.configure(settings); }
   configure({quality=this.#quality,density=this.#density,reducedMotion=this.#reduced}={}) {
-    if (!Object.hasOwn(LIMITS,quality)||!finite(density,1)||density<0||
+    if (typeof quality!=='string'||!Object.hasOwn(LIMITS,quality)||!finite(density,1)||density<0||
         typeof reducedMotion!=='boolean') throw new RangeError('Invalid effect settings');
     const changed = reducedMotion!==this.#reduced;
     this.#quality=quality; this.#density=density; this.#reduced=reducedMotion;
@@ -66,7 +66,8 @@ export class EffectManager {
       this.capacity-this.size,this.#budget);
     for (let i=0;i<n;i++) {
       const angle=this.#random()*Math.PI*2, v=speed*(.35+.65*this.#random());
-      const x=origin.x,y=origin.y;
+      const x=origin.x+(kind==='rain'?(this.#random()-.5)*104:kind==='water'?(this.#random()-.5)*72:0);
+      const y=origin.y+(kind==='rain'?(this.#random()-.5)*36:0);
       const p={kind,x,y,ex:kind==='projectile'?end.x:x,ey:kind==='projectile'?end.y:y,
         vx:Math.cos(angle)*v,vy:Math.sin(angle)*v,gravity,
         born:this.#now,life:staticOnly?250:life*(.7+.3*this.#random()),
@@ -92,12 +93,10 @@ export class EffectManager {
     if (e.outcome!=='committed') return 'ignored';
     // Existing ledger success kinds only. No inferred weather, combustion,
     // projectile or magic events; those require future authority contracts.
-    const kind=({ 'resource.harvested':'dust','stockpile.delivered':'dust',
-      'structure.built':'dust' })[e.kind];
     if (!['resource.harvested','stockpile.delivered','structure.built'].includes(e.kind))
       return 'unsupported';
     if (!point(e.position)) return 'invalid';
-    return this.emit(kind,e.position)>0?'emitted':'budget';
+    return this.emit('dust',e.position)>0?'emitted':'budget';
   }
   // Returns detached drawing values. No coordinate writeback, collision or
   // damage callback. Interpolation uses the presentation clock only.
