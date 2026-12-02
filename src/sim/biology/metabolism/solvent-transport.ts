@@ -2,6 +2,7 @@ import type { PhysicalInventory, InventoryOperation, InventoryReceipt } from '..
 import type { PhysicalConsumption } from '../consumption/index.js';
 import { SUCROSE_FOOD_PROFILE } from '../nutrition/index.js';
 import { compartmentOwnerId, MS_PER_HOUR, record, safeInteger } from './compartments.js';
+import { solventMassNg } from './provisioning.js';
 import { validateTransportNg, transportKgToNg, transportNgToKg, transportSplitKg } from './transport-mass.js';
 export * from './transport-mass.js';
 
@@ -114,6 +115,8 @@ export class SolventTransport {
     this.#config = copyConfig(config);
     this.#throughMs = safeInteger(throughMs,'transport time');
     const agentId = this.#config.agentId;
+    consumption.assertSolventTransportRegistration(inventory,agentId,
+      this.#capacity('digestive-solvent'),this.#capacity('absorbed-nutrients'));
     const body = consumption.getBody(agentId);
     const nutrition = consumption.getNutrition(agentId);
     const snapshot = consumption.snapshot();
@@ -155,17 +158,7 @@ export class SolventTransport {
   #owner(r: SolventRole): string { return compartmentOwnerId(this.#config.agentId,role(r)); }
   #capacity(r: SolventRole): number { return this.#config.compartments.find(c=>c.role===role(r))!.capacityNg; }
   #massNg(r: SolventRole): number {
-    const ownerId = this.#owner(r);
-    const cap = this.#capacity(r);
-    let remaining = cap;
-    for (const sample of this.#inventory.forOwner(ownerId)) {
-      if (sample.ownerId !== ownerId || sample.materialId !== 'water' || sample.phase !== 'liquid' ||
-          this.#inventory.get(sample.sampleId) !== sample) throw new RangeError('Incompatible solvent sample');
-      const n = validateTransportNg(transportKgToNg(sample.massKg),1);
-      if (n > remaining) throw new RangeError('Solvent compartment exceeds capacity');
-      remaining -= n;
-    }
-    return cap - remaining;
+    return solventMassNg(this.#inventory,this.#config.agentId,role(r),this.#capacity(r));
   }
   massNg(r: SolventRole): number { return this.#massNg(r); }
   snapshot(): SolventTransportSnapshot {
