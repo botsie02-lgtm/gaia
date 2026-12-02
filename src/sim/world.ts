@@ -28,6 +28,8 @@ import {createFeedingConfig,allocateFoodSources,individualFeeding,executeFeed} f
 import type { WorldFeedingOptions } from './world-feeding.js';
 import type { WorldDrinkingOptions } from './world-drinking.js';
 import { createWorldTurnover, initializeAdaptive, planAdaptive, preflightEnhancedTick } from './world-survival.js';
+import {createWorldWasteMaintenanceConfig,initializeWorldWasteMaintenance,runWorldWasteMaintenance,preflightWorldWasteMaintenance} from './world-waste-maintenance.js';
+import type { WorldWasteMaintenanceOptions } from './world-waste-maintenance.js';
 import type { WorldTurnoverOptions } from './world-survival.js';
 import { initializeRecovery, planRecovery } from './world-search-recovery.js';
 import { DEFAULT_SEARCH_RECOVERY } from './agents/motivations/search-recovery.js';
@@ -57,6 +59,7 @@ export interface WorldOptions {
   readonly drinking?: false | WorldDrinkingOptions;
   readonly feeding?: false | WorldFeedingOptions;
   readonly waterTurnover?: false | WorldTurnoverOptions;
+  readonly wasteMaintenance?: false | WorldWasteMaintenanceOptions;
   readonly adaptive?: boolean;
   readonly discovery?: boolean;
   readonly searchRecovery?: boolean;
@@ -133,6 +136,9 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
   const waterTurnover = options.waterTurnover === undefined || options.waterTurnover === false ? undefined :
     createWorldTurnover(options.waterTurnover,tickDurationSeconds);
   if (waterTurnover && !drinking) throw new RangeError('Water turnover requires physical drinking');
+  const wasteMaintenance=options.wasteMaintenance===undefined||options.wasteMaintenance===false?undefined:
+    createWorldWasteMaintenanceConfig(options.wasteMaintenance);
+  if(wasteMaintenance&&!waterTurnover)throw new RangeError('Waste maintenance requires physical water turnover');
   const width = WIDTH;
   const height = HEIGHT;
   const hub = { x: Math.floor(width / 2), y: Math.floor(height / 2) };
@@ -236,6 +242,7 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
   if(world.enhancedTick) Object.defineProperty(world,'enhancedTick',{value:world.enhancedTick,enumerable:true});
   if (resourceMode === 'physical') initializePhysicalWorld(world);
   if (drinking || feeding) initializeDrinking(world);
+  if(wasteMaintenance)initializeWorldWasteMaintenance(world,wasteMaintenance);
   return world;
 }
 
@@ -429,6 +436,7 @@ function harvest(world: World, agent: Agent, deposit: Deposit): ResolvedAction {
 /** Resolve only the requested local action; never substitute a hidden goal. */
 export function executeAgentAction(world: World, agent: Agent, action: AgentAction): ResolvedAction {
   if(world.enhancedTick?.phase==='failed') throw new Error('Partially completed World is halted');
+  if(world.enhancedTick?.phase==='maintenance') throw new Error('Actions prohibited during waste maintenance');
   if ((world.resourceMode === 'physical' || world.biology) &&
       (!world.agents.includes(agent) || !validPhysicalPosition(world, agent)))
     return resolved(world, agent, action.kind, 'rejected', 'invalid-agent');
@@ -547,10 +555,16 @@ export function stepWorld(world: World): void {
   const p=world.enhancedTick;
   if(!p){stepWorldInternal(world);return;}
   preflightEnhancedTick(world);
+  if(world.wasteMaintenance)preflightWorldWasteMaintenance(world);
   p.phase='planning';
   try {
     stepWorldInternal(world);
-    p.completedTick=world.tick;p.phase='ready';p.agentId=null;
+    p.completedTick=world.tick;p.agentId=null;
+    if(world.wasteMaintenance&&world.tick%world.wasteMaintenance.cadenceTicks===0){
+      p.phase='maintenance';
+      runWorldWasteMaintenance(world);
+    }
+    p.phase='ready';
   } catch(error) {
     p.failure=Object.freeze({tick:world.tick,phase:p.phase,agentId:p.agentId});
     p.phase='failed';

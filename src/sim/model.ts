@@ -29,6 +29,7 @@ import type { WorldDrinkingOptions } from './world-drinking.js';
 import type { SearchRecoveryState, SearchRecoveryFeedback, RecoveryTuning } from './agents/motivations/search-recovery.js';
 import type { RecoveryArbitration } from './world-search-recovery.js';
 import type { AdaptiveState, AdaptiveFeedback } from './agents/motivations/adaptive.js';
+import type { WorldWasteMaintenanceOptions, WorldWasteMaintenanceState } from './world-waste-maintenance.js';
 import type { AdaptiveArbitration, EnhancedTick, WorldTurnoverConfig } from './world-survival.js';
 
 export interface WaterSource extends Readonly<Position> {
@@ -106,6 +107,8 @@ export interface World {
   readonly feeding?: WorldFeedingOptions;
   readonly foodSources?: readonly FoodSource[];
   readonly waterTurnover?: WorldTurnoverConfig;
+  readonly wasteMaintenance?: WorldWasteMaintenanceOptions;
+  readonly wasteMaintenanceState?: WorldWasteMaintenanceState;
   readonly adaptive?: true;
   readonly discovery?: true;
   readonly searchRecovery?: RecoveryTuning;

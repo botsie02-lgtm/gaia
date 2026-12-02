@@ -24,6 +24,7 @@ function energySum(samples: readonly PersistentSample[]) {
   return sum;
 }
 export function createPhysicalAudit(initial: World) {
+  if(initial.wasteMaintenance!==undefined)throw new RangeError('Physical audit excludes waste maintenance');
   if (!initial.physicalInventory || !initial.physicalConfig || initial.tick !== 0) throw new RangeError('Expected fresh physical World');
   const inventory = initial.physicalInventory;
   const config = initial.physicalConfig;
@@ -51,6 +52,7 @@ export function createPhysicalAudit(initial: World) {
   let finalCursor = 1, maxTemperatureShiftC = 0;
   const maxAbsMassErrorKg = zeros();
   function sample(world: World) {
+    if(world.wasteMaintenance!==undefined)throw new RangeError('Physical audit excludes waste maintenance');
     if (world.physicalInventory !== inventory || world.physicalConfig !== config || world.tick !== lastTick + 1) {
       throw new Error('Audit requires consecutive ticks of the same physical World');
     }

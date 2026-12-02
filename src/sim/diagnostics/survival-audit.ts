@@ -41,6 +41,7 @@ function activity(kind:string,status:'succeeded'|'failed',w:World):ActivityOutco
 /** Wrap real synchronous calls on this instance only. Caller must detach in finally.
  * Count actual calls, not receipts inferred from a completed tick. */
 export function attachSurvivalObserver(w:World) {
+ if(w.wasteMaintenance!==undefined)throw new RangeError('Survival audit excludes waste maintenance');
  const c=w.consumption!, inv=w.physicalInventory!;
  check(c&&inv,'missing authority');
  const originals={drink:c.drink,advanceWaterTurnover:c.advanceWaterTurnover,advanceIndividual:c.advanceIndividual};
@@ -113,6 +114,7 @@ export interface SurvivalAuditConfig extends Omit<WorldOptions,'agentMode'|'reso
 /** Completed-tick replay is not an adjacent operation audit. Water-only lineage
  * permits unrelated resource allocations between commits, but no water thermal contacts. */
 export function auditSurvivalWorld(w:World,ticks:number,adjacent=false){
+ check(w.wasteMaintenance===undefined,'excludes waste maintenance');
  check(!w.searchRecovery,'Survival audit excludes search-recovery arbitration; use actual nutrition/turnover boundaries');
  check(w.tick===0&&w.agentMode==='motivated'&&w.resourceMode==='physical'&&w.drinking&&w.consumption&&w.physicalInventory&&w.biology&&w.waterSources&&
   w.agents.length===AGENT_COUNT&&Number.isSafeInteger(ticks)&&ticks>=0,'expected fresh complete drinking World');
@@ -301,6 +303,7 @@ export function auditSurvivalWorld(w:World,ticks:number,adjacent=false){
   individuals,trace,adjacent:observer?.counts??null},finalSnapshot:snapshot(w)};
 }
 export function runSurvivalAudit(input:SurvivalAuditConfig){
+ check(input.wasteMaintenance===undefined||input.wasteMaintenance===false,'excludes waste maintenance');
  const {seed,ticks,adjacent=false,...options}=input;
  check(Number.isSafeInteger(seed),'invalid seed');
  return auditSurvivalWorld(createWorld(seed,{...options,agentMode:'motivated',resourceMode:'physical',biology:options.biology??true,eventCapacity:options.eventCapacity??256}),ticks,adjacent);
