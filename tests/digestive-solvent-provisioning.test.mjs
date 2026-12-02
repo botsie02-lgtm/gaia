@@ -16,7 +16,7 @@ const registration=(overrides={})=>({agentId:A,digestiveCapacityNg:250e9,absorbe
 function authority(inventory,provisioning=[registration()],agents=[A],turnoverRate=125000) {
   return PhysicalConsumption.initialize(inventory,['hub:1'],agents.map(agentId=>({
     agentId,config:{capacityKg:.5,thirstReliefPerKg:1},
-    physiology:createBiologicalState({hunger:.75,thirst:.75}),
+    physiology:createBiologicalState({hunger:.75,thirst:.75,fatigue:.25,condition:.875}),
   })),{wasteOwners:['waste-water:10'],individuals:agents.map(agentId=>({agentId,wasteOwnerId:'waste-water:10',lossMilligramsPerHour:turnoverRate}))},
   {sources:[{sourceOwnerId:'deposit:5',foodProfileId:F.id}],individuals:agents.map(agentId=>({
     agentId,biologicalProfileId:F.biologicalProfileId,capacityKg:.5,hungerReliefPerKg:2,
