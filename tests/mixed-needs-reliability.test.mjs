@@ -128,6 +128,7 @@ const originalMixed=[
  ['separated',{...mixed,feeding:{...food,sources:[{...food.sources[0],x:24,y:18}]},drinking:{...water,sources:[distant(42,20)]}}]
 ];
 import {createReliabilityState,decideReliability,resolveReliabilityFeedback,restoreReliabilityState,createReliabilityTuning} from '../.sim-test/agents/motivations/mixed-needs-reliability.js';
+import {decideAgent} from '../.sim-test/agents/index.js';
 import {completeAgentTick} from '../.sim-test/world-biology.js';
 import {observeAgent} from '../.sim-test/perception/index.js';
 import {createMixedRecoveryState,decideMixedRecovery,resolveMixedRecoveryFeedback,restoreMixedRecoveryState,createMixedTuning} from '../.sim-test/agents/motivations/mixed-needs-recovery.js';
@@ -149,7 +150,7 @@ const project=(a,action,o)=>{
 function controller(c,mode,options={}){
  const w=make(c,{adaptive:false,discovery:false,searchRecovery:false,thermal:false,waterTurnover:false});
  const useMixed=mode==='M',useReliability=mode==='L',states=w.agents.map(a=>useReliability?createReliabilityState(a.id):useMixed?createMixedRecoveryState(a.id):createSearchRecoveryState(a.id));
- const ds=w.agents.map(a=>createDiscoveryState(a.id,w)),obs=observer(w),trace=w.agents.map(a=>({id:a.id,knownFood:0,knownWater:0,seenNoRouteFood:0,seenNoRouteWater:0,knownCoolingFood:0,knownCoolingWater:0,neglectDecisive:0,contextAwards:0,deliveryOffers:0,deliveryChosen:0,collectionDuringPause:0,returnMoves:0,loadedDisconnected:0,loadedTicks:0,fullTicks:0,harvests:0,delivered:0,landmarks:[],lastFood:null,lastWater:null}));
+ const ds=w.agents.map(a=>createDiscoveryState(a.id,w)),obs=observer(w),trace=w.agents.map(a=>({id:a.id,knownFood:0,knownWater:0,seenNoRouteFood:0,seenNoRouteWater:0,knownCoolingFood:0,knownCoolingWater:0,neglectDecisive:0,contextAwards:0,deliveryOffers:0,deliveryChosen:0,collectionDuringPause:0,returnMoves:0,loadedDisconnected:0,loadedRest:0,loadedTicks:0,fullTicks:0,harvests:0,delivered:0,landmarks:[],lastFood:null,lastWater:null}));
  const r=measure(w,c.ticks,()=>{
   w.tick++;
   const plans=w.agents.map((a,i)=>{
@@ -172,7 +173,14 @@ function controller(c,mode,options={}){
     const cargo=a.cargo.wood+a.cargo.stone;
     const gather=p.base.evaluations.find(e=>e.goal==='gather');
     t.collectionDuringPause+=Number(p.selectedGoal==='gather'&&rec.retryAt>w.tick&&(p.decision.action.kind==='harvest'||p.decision.intention.startsWith('Gather ')));
-    t.loadedDisconnected+=Number(cargo>0&&!(gather.decision?.intention.startsWith('Return to hub #')||gather.decision?.action.kind==='deliver')&&!input.observation.hub);
+    if(cargo>0){
+     if(p.reason==='mandatory-rest')t.loadedRest++;
+     else {
+      const ret=decideAgent({...input.observation,deposits:[]},{...input.memory,
+       entries:input.memory.entries.filter(e=>e.value.kind!=='deposit')},input.own,input.policy);
+      t.loadedDisconnected+=Number(!(ret.action.kind==='deliver'||ret.intention.startsWith('Return to hub #')));
+     }
+    }
     for(const [key,goal,sources,cap] of [['Food','obtain-food',input.observation.foodSources,input.feeding],['Water','obtain-water',input.observation.waterSources,input.drinking]]){
      const base=p.base.evaluations.find(e=>e.goal===goal),adj=p.evaluations.find(e=>e.goal===goal);
      const seen=!!cap&&!!sources?.some(v=>v.availableKg>=cap.doseKg),isKnown=base.feasibility==='requestable';
@@ -238,7 +246,7 @@ function validation(){
  }
  return out;
 }
-const summary=({individuals,trace,digest,...r})=>({...r,traceTotals:Object.fromEntries(['knownFood','knownWater','seenNoRouteFood','seenNoRouteWater','knownCoolingFood','knownCoolingWater','neglectDecisive','contextAwards','deliveryOffers','deliveryChosen','collectionDuringPause','returnMoves','loadedDisconnected','loadedTicks','fullTicks','harvests','delivered'].map(k=>[k,trace.reduce((n,t)=>n+t[k],0)]))});
+const summary=({individuals,trace,digest,...r})=>({...r,traceTotals:Object.fromEntries(['knownFood','knownWater','seenNoRouteFood','seenNoRouteWater','knownCoolingFood','knownCoolingWater','neglectDecisive','contextAwards','deliveryOffers','deliveryChosen','collectionDuringPause','returnMoves','loadedDisconnected','loadedRest','loadedTicks','fullTicks','harvests','delivered'].map(k=>[k,trace.reduce((n,t)=>n+t[k],0)]))});
 const comparable=({trace,digest,...r})=>r;
 const matrix=[...originalMixed,...additional(),...scenarios().filter(([l])=>['seed7-finite-near','seed7-finite-distant','distant'].includes(l)),...validation()];
 test('Sprint011 reliability matrix with preregistered development, regression and new validation workloads',()=>{
@@ -299,12 +307,18 @@ test('actual bounded unloading during shared pause, no harvest or survival overr
  place(f.a,d);const h=executeAgentAction(f.w,f.a,{kind:'harvest',targetId:d.id});assert.equal(h.kind,'harvest');
  const carry=f.a.cargo.wood+f.a.cargo.stone;assert.ok(carry>0);
  place(f.a,{x:24,y:16});const p=plan(f,{}, {maxSurveyMoves:1});assert.equal(finish(f,p).o.kind,'move');
- place(f.a,f.w.hub);const q=plan(f,{}, {maxSurveyMoves:1});assert.ok(q.nextState.mixed.recovery.retryAt>f.w.tick);
- assert.equal(q.decision.action.kind,'deliver');assert.ok(q.delivery);assert.equal(finish(f,q).o.kind,'deliver');
+ const hub=f.w.hub,adj=[{x:hub.x+1,y:hub.y},{x:hub.x,y:hub.y+1},{x:hub.x-1,y:hub.y},{x:hub.x,y:hub.y-1}]
+  .find(v=>v.x>=0&&v.y>=0&&v.x<f.w.width&&v.y<f.w.height&&f.w.terrain[v.y*f.w.width+v.x]!=='water');
+ assert.ok(adj);place(f.a,adj);
+ const q=plan(f,{}, {maxSurveyMoves:1});assert.ok(q.nextState.mixed.recovery.retryAt>f.w.tick);
+ assert.equal(q.decision.action.kind,'move');assert.ok(q.delivery);assert.deepEqual(q.decision.action.to,{x:hub.x,y:hub.y});
+ assert.equal(finish(f,q).o.kind,'move');
+ const unload=plan(f,{}, {maxSurveyMoves:1});assert.equal(unload.decision.action.kind,'deliver');
+ assert.ok(unload.delivery);assert.equal(finish(f,unload).o.kind,'deliver');
  assert.equal(f.a.cargo.wood+f.a.cargo.stone,0);
  const r=plan(f,{}, {maxSurveyMoves:1});assert.notEqual(r.decision.action.kind,'harvest');assert.ok(!r.decision.intention.startsWith('Gather '));
 });
-test('mandatory rest, blocked capacity and absent hidden sources cannot be bypassed',()=>{
+test('mandatory rest and blocked capacity cannot be bypassed',()=>{
  const f=fixture();place(f.a,f.w.foodSources[0]);f.a.energy=12;
  const p=plan(f);assert.equal(p.reason,'mandatory-rest');assert.equal(p.decision.action.kind,'rest');assert.equal(p.delivery,null);
  assert.equal(finish(f,p).o.kind,'rest');
@@ -315,4 +329,19 @@ test('mandatory rest, blocked capacity and absent hidden sources cannot be bypas
  const blocked=plan(g);assert.equal(blocked.base.evaluations.find(e=>e.goal==='obtain-food').feasibility,'blocked');
  assert.equal(blocked.base.evaluations.find(e=>e.goal==='obtain-water').feasibility,'blocked');
  assert.ok(!['obtain-food','obtain-water'].includes(blocked.selectedGoal));
+});
+
+test('registered sub-dose resources do not invent availability and survey pauses stay bounded',()=>{
+ const f=fixture({feeding:{...food,sources:[{...food.sources[0],massKg:.0625}]},
+  drinking:{...water,sources:[{...water.sources[0],massKg:.25}]}});
+ place(f.a,f.w.foodSources[0]);const initial=totals(f.w);let pauses=0;
+ for(let i=0;i<30;i++){
+  const p=plan(f,{}, {maxSurveyMoves:4,pauseTicks:3});
+  assert.ok(!['feed','drink'].includes(p.decision.action.kind));
+  assert.ok(p.nextState.mixed.recovery.surveyMoves<=4);
+  if(p.nextState.mixed.recovery.retryAt>f.w.tick){pauses++;assert.notEqual(p.nextState.mixed.recovery.adaptive.pending.search,true);}
+  finish(f,p);assert.deepEqual(totals(f.w),initial);
+ }
+ assert.ok(pauses>0);
+ assert.equal(f.w.foodSources[0].availableKg,.0625);assert.equal(f.w.waterSources[0].availableKg,.25);
 });
