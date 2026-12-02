@@ -52,6 +52,7 @@ export class AudioEngine {
   }
   get settings() { return Object.freeze({...this.#settings}); }
   get voiceCount() { return this.#voices.size; }
+  hasVoice(key) { return this.#voices.has(key); }
   get ready() { return !this.#disposed && this.#ready && this.#backend.running(); }
   get disposed() { return this.#disposed; }
   async activate() {
