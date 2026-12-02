@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GAIA Field Journal — GD001 interface fixture</title><link rel="stylesheet" href="/src/game/interface/interface.css"></head>
+<body style="margin:0"><main id="gi-preview" class="gi-root"></main>
+<script type="module">
+import { mountInterface } from '/src/game/interface/components.ts';
+const root=document.getElementById('gi-preview');
+const dispose=mountInterface(root);
+window.addEventListener('pagehide',dispose,{once:true});
+</script></body></html>
