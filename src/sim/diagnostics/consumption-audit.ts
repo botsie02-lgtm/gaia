@@ -24,6 +24,7 @@ function sameSample(a: PersistentSample,b: PersistentSample) {
 }
 export function captureConsumption(inventory: PhysicalInventory, consumption: PhysicalConsumption): ConsumptionBoundary {
   const state = { inventory: inventory.snapshot(), consumption: consumption.snapshot() };
+  requireAudit(state.consumption.solventProvisioning === undefined, 'unsupported solvent provisioning boundary');
   for (const s of state.inventory.samples) {
     const indexed = inventory.get(s.sampleId);
     requireAudit(indexed && sameSample(s,indexed), 'sample lookup mismatch');
@@ -44,6 +45,7 @@ export function inspectConsumptionBoundary(state: ConsumptionBoundary, registry:
     roles.set(owner.ownerId,owner.role);
   }
   const {inventory:i,consumption:c}=state;
+  requireAudit(c.solventProvisioning === undefined, 'unsupported solvent provisioning boundary');
   requireAudit(i.version===1 && c.version===1 && i.revision===c.inventoryRevision &&
     Number.isSafeInteger(i.revision) && i.revision>=0 && Number.isSafeInteger(i.nextSampleId) && i.nextSampleId>0,'invalid revision/cursor');
   const sources = new Set(c.sourceOwners);
