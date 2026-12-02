@@ -261,7 +261,7 @@ export class PhysicalInventory {
         staged.set(m.sampleId, record({ ...original, massKg: m.remainingMassKg }, m.sampleId));
       }
     }
-    const product = record({ ownerId: account.productOwnerId, materialId: 'carbon-dioxide',
+    const product = record({ ownerId: stage.nextAccount.productOwnerId, materialId: 'carbon-dioxide',
       phase: 'gas', temperatureC: 25, massKg: stage.productMassKg }, nextId);
     staged.set(nextId, product);
     return { nextId, staged, retiredIds, product };
