@@ -277,18 +277,72 @@ test('mandatory rest and validated bounded state; invalid mixed feedback cannot 
  assert.throws(()=>createMixedTuning({knownBonus:.51}));
 });
 
-test('known water approach and actual drinking preserve separate food neglect and survey evidence',()=>{
- const far=distant(42,20),f=fixture({biology:{initial:{hunger:.95,thirst:.7,fatigue:0,condition:1}},
+// Reproduce the original failing input, then use a distinct fixture whose
+// raw water urgency actually qualifies for the documented opportunity bonus.
+function waterApproachFixture(thirst){
+ const far=distant(42,20),f=fixture({biology:{initial:{hunger:.95,thirst,fatigue:0,condition:1}},
  feeding:{...food,sources:[{...food.sources[0],x:far.x,y:far.y}]}});
  place(f.a,{x:24,y:16});const first=plan(f);
- assert.equal(first.selectedGoal,'obtain-food');assert.equal(finish(f,first).o.kind,'move');
- place(f.a,{x:26,y:16});const approach=plan(f);
- assert.equal(approach.decision.action.kind,'move');assert.equal(approach.selectedGoal,'obtain-water');
- assert.equal(finish(f,approach).o.kind,'move');
- assert.equal(ev(f.state,'obtain-water').approachMoves,1);assert.equal(ev(f.state,'obtain-water').positiveCommits,0);
- const p=plan(f);assert.equal(p.decision.action.kind,'drink');assert.equal(p.nextState.pending.preserveSurvey,true);
- const {o}=finish(f,p);assert.ok(o.drinking.thirstRelief>0);
- assert.equal(ev(f.state,'obtain-water').positiveCommits,1);assert.equal(ev(f.state,'obtain-water').neglected,0);
- assert.equal(ev(f.state,'obtain-food').surveyAttempts,1);assert.ok(ev(f.state,'obtain-food').neglected>0);
+ assert.equal(first.selectedGoal,'obtain-food');assert.equal(first.nextState.recovery.adaptive.pending.search,true);
+ assert.equal(finish(f,first).o.kind,'move');
+ assert.equal(ev(f.state,'obtain-food').surveyAttempts,1);
  assert.equal(f.state.recovery.surveyMoves,1);
+ // Deliberate completed-boundary relocation, as in the original fixture.
+ // Neither relocation nor the following sight is credited as a survey move.
+ place(f.a,{x:26,y:16});return f;
+}
+function approachEvidence(f,p,label){
+ const base=g=>p.base.evaluations.find(e=>e.goal===g),adjusted=g=>p.evaluations.find(e=>e.goal===g);
+ const evidence={label,tick:f.w.tick,position:{x:f.a.x,y:f.a.y},biology:f.a.biology,
+  waterSources:f.a.observation.waterSources,foodSources:f.a.observation.foodSources,
+  priorCommitment:f.state.recovery.adaptive.commitment,priorNeeds:f.state.needs,
+  food:base('obtain-food'),water:base('obtain-water'),foodAdjusted:adjusted('obtain-food'),
+  waterAdjusted:adjusted('obtain-water'),nextNeeds:p.nextState.needs,selected:p.selectedGoal,
+  desired:p.desiredGoal,reason:p.reason,decision:p.decision};
+ console.log('GAIA_MIXED_APPROACH '+JSON.stringify(evidence));return evidence;
+}
+test('original subthreshold thirst legitimately retains unknown food search despite known water approach',()=>{
+ const f=waterApproachFixture(.7),p=plan(f),e=approachEvidence(f,p,'original');
+ assert.equal(e.waterSources.length,1);assert.equal(e.foodSources.length,0);
+ assert.equal(e.water.feasibility,'requestable');assert.equal(e.water.decision.action.kind,'move');
+ assert.equal(e.water.targetId,f.w.waterSources[0].id);
+ assert.equal(e.food.feasibility,'search-only');assert.ok(e.water.urgency<.55);
+ assert.equal(e.waterAdjusted.opportunityBonus,0);assert.equal(e.waterAdjusted.neglectBonus,0);
+ assert.ok(e.foodAdjusted.score>e.waterAdjusted.score);
+ assert.equal(e.priorCommitment.goal,'obtain-food');assert.equal(p.selectedGoal,'obtain-food');
+ assert.equal(p.desiredGoal,'obtain-food');assert.equal(finish(f,p).o.kind,'move');
+ assert.equal(ev(f.state,'obtain-water').approachMoves,0);
+ assert.equal(ev(f.state,'obtain-food').surveyAttempts,2);
+});
+test('known water approach and actual drinking preserve separate food neglect and survey evidence',()=>{
+ const f=waterApproachFixture(.75),approach=plan(f),e=approachEvidence(f,approach,'corrected');
+ assert.equal(e.waterSources.length,1);assert.equal(e.foodSources.length,0);
+ assert.equal(e.water.feasibility,'requestable');assert.equal(e.water.targetId,f.w.waterSources[0].id);
+ assert.equal(e.food.feasibility,'search-only');assert.ok(e.water.urgency>=.55);
+ assert.equal(e.waterAdjusted.opportunityBonus,.30);assert.ok(e.waterAdjusted.neglectBonus>0);
+ assert.equal(e.priorCommitment.goal,'obtain-food');assert.ok(e.waterAdjusted.score-e.foodAdjusted.score>.08);
+ assert.equal(approach.desiredGoal,'obtain-food');assert.equal(approach.selectedGoal,'obtain-water');
+ assert.equal(approach.decision.action.kind,'move');assert.deepEqual(approach.decision,e.water.decision);
+ const source=f.w.waterSources[0],beforeKg=source.availableKg;
+ assert.deepEqual(approach.decision.action.to,{x:source.x,y:source.y});
+ assert.equal(finish(f,approach).o.kind,'move');
+ assert.deepEqual({x:f.a.x,y:f.a.y},{x:source.x,y:source.y});
+ assert.equal(ev(f.state,'obtain-water').approachMoves,1);assert.equal(ev(f.state,'obtain-water').positiveCommits,0);
+ const priorFood=ev(f.state,'obtain-food'),priorSurvey=f.state.recovery.surveyMoves;
+ const p=plan(f);assert.equal(p.decision.action.kind,'drink');assert.equal(p.decision.action.targetId,source.id);
+ assert.equal(p.decision.action.sequence,1);assert.equal(p.nextState.pending.preserveSurvey,true);
+ const {o,feedback}=finish(f,p);assert.equal(o.kind,'drink');assert.ok(o.drinking.thirstRelief>0);
+ assert.equal(o.drinking.sequence,1);assert.equal(source.availableKg,beforeKg-.5);
+ assert.equal(f.w.consumption.reservoirMassKg(f.a.id),.5);
+ assert.equal(f.w.consumption.getBody(f.a.id).lastSequence,1);
+ assert.equal(f.w.consumption.getNutrition(f.a.id).lastFeedingSequence,0);
+ assert.equal(ev(f.state,'obtain-water').positiveCommits,1);assert.equal(ev(f.state,'obtain-water').neglected,0);
+ assert.equal(ev(f.state,'obtain-food').surveyAttempts,priorFood.surveyAttempts);
+ assert.ok(ev(f.state,'obtain-food').neglected>=priorFood.neglected);
+ assert.equal(ev(f.state,'obtain-food').positiveCommits,0);
+ assert.equal(f.state.recovery.surveyMoves,priorSurvey);assert.equal(priorSurvey,1);
+ assert.throws(()=>resolveMixedRecoveryFeedback(f.state,feedback));
+ assert.deepEqual(restoreMixedRecoveryState(JSON.parse(JSON.stringify(f.state))),f.state);
+ console.log('GAIA_MIXED_APPROACH_COMMIT '+JSON.stringify({relief:o.drinking.thirstRelief,sequence:o.drinking.sequence,
+  sourceKg:source.availableKg,bodyKg:f.w.consumption.reservoirMassKg(f.a.id),needs:f.state.needs,surveyMoves:f.state.recovery.surveyMoves}));
 });
