@@ -25,10 +25,14 @@ export function renderHud(host:HTMLElement,v:View):void {
       metric('Condition',b.value.condition,'Higher = better modeled condition'));
   }else host.append(el('p','Biological needs'),unavailable(b));
   host.append(line('Legacy abstract energy',factText(s.energy,n=>n+' / 100 (abstract score)')),
-    note('Not joules, biological condition or a measure of survival. Condition zero does not mean death.'));
+    line('Physical energy (J)','Unknown — no measured energy supplied'),
+    note('Abstract energy is not joules, biological condition or a measure of survival. Condition zero does not mean death.'));
 }
 export function renderInventory(host:HTMLElement,v:View):void {
-  const f=v.self.inventory;host.replaceChildren();
+  const f=v.self.inventory;
+  const oldDetails=host.querySelector('details'), wasOpen=oldDetails?.open??true;
+  const restoreFocus=oldDetails?.querySelector('summary')===document.activeElement;
+  host.replaceChildren();
   if(f.state!=='known'){host.append(unavailable(f));return;}
   const i=f.value;host.append(note('Owner: '+i.ownerId));
   if(i.kind==='legacy'){
@@ -42,10 +46,11 @@ export function renderInventory(host:HTMLElement,v:View):void {
   const totals=new Map<string,number>();
   for(const p of i.samples)totals.set(p.materialId,(totals.get(p.materialId)??0)+p.massKg);
   for(const [material,mass] of totals)host.append(line(material,mass+' kg'));
-  const details=el('details');details.open=true;details.append(el('summary','Sample details ('+i.samples.length+')'));
+  const details=el('details');details.open=wasOpen;details.append(el('summary','Sample details ('+i.samples.length+')'));
   const list=el('ul',undefined,'gi-samples');
   for(const p of i.samples)list.append(el('li',sampleText(p)));
   details.append(list);host.append(details);
+  if(restoreFocus)details.querySelector('summary')?.focus();
   host.append(note('Totals are derived from these samples, not additional holdings.'));
 }
 export function renderSkills(host:HTMLElement,v:View):void {
@@ -68,7 +73,7 @@ export function renderInspector(host:HTMLElement,v:View,s:Selection|null):void {
   if(o.kind==='agent')host.append(note('Other agents’ internal needs, skills and inventory are not provided.'));
 }
 export function mountInterface(root:HTMLElement):()=>void {
-  root.innerHTML='<header class="gi-header"><div><p class="gi-kicker">GAIA / FIELD TERMINAL · GD-001</p><h1>Field journal</h1><p class="gi-notice">PROTOTYPE — NOT SIMULATION</p></div><div class="gi-controls"><label>Information mode<select data-mode><option value="prototype">Individual knowledge · fixture</option><option value="observer">Scientific observer · fixture</option><option value="player" disabled>Player — unavailable</option></select></label><label>Interface text scale<select data-scale><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option></select></label></div></header><p data-mode-note class="gi-note"></p><section class="gi-panel" aria-labelledby="gi-play-title"><h2 id="gi-play-title">Fixture playback</h2><div class="gi-controls"><button data-run type="button">Resume replay</button><button data-step type="button">Step +1</button><label>Replay ticks / second<select data-speed></select></label><form data-reset><label>Fixture seed<input data-seed type="number" step="1" required value="12345"></label><button type="submit">Reset fixture</button></form></div><p data-clock></p><p class="gi-note">Finite authored frames only. Speed changes presentation cadence, not modeled seconds per tick. No simulation commands.</p><p data-status role="status" class="gi-status"></p></section><div class="gi-grid"><section class="gi-panel gi-hud"><h2>Personal HUD</h2><div data-hud></div></section><section class="gi-panel gi-objects"><h2>Object selection</h2><p class="gi-note">List is limited to the active information mode. Missing is unknown, not zero.</p><div data-objects class="gi-object-list" role="group" aria-label="Selectable objects"></div><button data-clear type="button">Clear selection</button><h2 tabindex="-1" data-inspector-heading>Object / entity inspector</h2><div data-inspector></div></section><section class="gi-panel"><h2>Inventory</h2><div data-inventory></div></section><section class="gi-panel"><h2>Skills &amp; practice</h2><div data-skills></div></section></div><footer class="gi-note">Detached fixture records only · future player mode requires approved authority and knowledge projection.</footer>';
+  root.innerHTML='<header class="gi-header"><div><p class="gi-kicker">GAIA / FIELD TERMINAL · GD-001</p><h1>Field journal</h1><p class="gi-notice">PROTOTYPE — NOT SIMULATION</p></div><div class="gi-controls"><label>Information mode<select data-mode><option value="prototype">Individual knowledge · fixture</option><option value="observer">Scientific observer · fixture</option><option value="player" disabled>Player — unavailable</option></select></label><label>Interface text scale<select data-scale><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option></select></label></div></header><p data-mode-note class="gi-note"></p><section class="gi-panel" aria-labelledby="gi-play-title"><h2 id="gi-play-title">Fixture playback</h2><div class="gi-controls"><button data-run type="button">Resume replay</button><button data-step type="button">Step +1</button><label>Replay ticks / second<select data-speed></select></label><form data-reset><label>Fixture seed<input data-seed type="number" step="1" required value="12345"></label><button type="submit">Reset fixture</button></form></div><p data-clock></p><p class="gi-note">Four authored frames only. Odd seed: physical cargo and biology; even seed: legacy cargo, biology off. Speed changes presentation cadence, not modeled seconds per tick. No simulation commands.</p><p data-status role="status" class="gi-status"></p></section><div class="gi-grid"><section class="gi-panel gi-hud"><h2>Personal HUD</h2><div data-hud></div></section><section class="gi-panel gi-objects"><h2>Object selection</h2><p class="gi-note">List is limited to the active information mode. Missing is unknown, not zero.</p><div data-objects class="gi-object-list" role="group" aria-label="Selectable objects"></div><button data-clear type="button">Clear selection</button><h2 tabindex="-1" data-inspector-heading>Object / entity inspector</h2><div data-inspector></div></section><section class="gi-panel"><h2>Inventory</h2><div data-inventory></div></section><section class="gi-panel"><h2>Skills &amp; practice</h2><div data-skills></div></section></div><footer class="gi-note">Detached fixture records only · future player mode requires approved authority and knowledge projection.</footer>';
   const get=<T extends HTMLElement>(s:string):T=>{const n=root.querySelector<T>(s);if(!n)throw new Error('Missing '+s);return n;};
   let p=initialPlayback(),mode:View['mode']='prototype',selection:Selection|null=null;
   let view=fixtureView(p,mode),timer:number|undefined;
