@@ -8,7 +8,11 @@ import {packMaintenanceEvent,unpackMaintenanceEvent} from './maintenance-history
 
 export const json=x=>JSON.stringify(x);
 export const bytes=x=>Buffer.byteLength(json(x));
-export const digest=x=>createHash('sha256').update(json(x)).digest('hex');
+// Canonical JSON object key ordering for structural fingerprints. Payload
+// byte hashes still cover exact stored raw/encoded bytes.
+const canonical=x=>Array.isArray(x)?x.map(canonical):x!==null&&typeof x==='object'?
+ Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+export const digest=x=>createHash('sha256').update(json(canonical(x))).digest('hex');
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const copy=x=>JSON.parse(json(x));
 const safe=(n,min=0)=>Number.isSafeInteger(n)&&n>=min;
