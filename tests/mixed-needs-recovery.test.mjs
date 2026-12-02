@@ -276,3 +276,19 @@ test('mandatory rest and validated bounded state; invalid mixed feedback cannot 
  assert.throws(()=>restoreMixedRecoveryState({...f.state,needs:f.state.needs.map(e=>({...e,neglected:33}))}));
  assert.throws(()=>createMixedTuning({knownBonus:.51}));
 });
+
+test('known water approach and actual drinking preserve separate food neglect and survey evidence',()=>{
+ const far=distant(42,20),f=fixture({biology:{initial:{hunger:.95,thirst:.7,fatigue:0,condition:1}},
+ feeding:{...food,sources:[{...food.sources[0],x:far.x,y:far.y}]}});
+ place(f.a,{x:24,y:16});const first=plan(f);
+ assert.equal(first.selectedGoal,'obtain-food');assert.equal(finish(f,first).o.kind,'move');
+ place(f.a,{x:26,y:16});const approach=plan(f);
+ assert.equal(approach.decision.action.kind,'move');assert.equal(approach.selectedGoal,'obtain-water');
+ assert.equal(finish(f,approach).o.kind,'move');
+ assert.equal(ev(f.state,'obtain-water').approachMoves,1);assert.equal(ev(f.state,'obtain-water').positiveCommits,0);
+ const p=plan(f);assert.equal(p.decision.action.kind,'drink');assert.equal(p.nextState.pending.preserveSurvey,true);
+ const {o}=finish(f,p);assert.ok(o.drinking.thirstRelief>0);
+ assert.equal(ev(f.state,'obtain-water').positiveCommits,1);assert.equal(ev(f.state,'obtain-water').neglected,0);
+ assert.equal(ev(f.state,'obtain-food').surveyAttempts,1);assert.ok(ev(f.state,'obtain-food').neglected>0);
+ assert.equal(f.state.recovery.surveyMoves,1);
+});
