@@ -15,19 +15,30 @@ const safe=n=>Number.isSafeInteger(n)&&n>=0;
 const equal=(a,b)=>assert.deepEqual(a,b);
 const time=fn=>{const t=performance.now(),value=fn();return {value,ms:performance.now()-t};};
 
+// Reject incompatible authority modes before any observer, tick or restore.
+export function assertHistoryScope(inventory,consumption){
+ const i=inventory.snapshot(),c=consumption.snapshot();
+ totals(i);
+ assert.equal(c.version,1,'unsupported consumption version');
+ assert.equal(c.solventProvisioning,undefined,'unsupported digestive solvent provisioning/scheduling history');
+ assert.equal(c.inventoryRevision,i.revision,'unpaired authorities');
+ return {inventory:i,consumption:c};
+}
 export function checkpoint(w,streamId,positions){
+ const pair=assertHistoryScope(w.physicalInventory,w.consumption);
  assert.ok(w.enhancedTick.phase==='ready'||w.enhancedTick.phase==='failed');
  assert.equal(w.enhancedTick.completedTick,w.tick);
  const history=w.history.snapshot();
  assert.equal(history.nextEventId-1,positions.events);
  const c={version:1,streamId,tick:w.tick,phase:w.enhancedTick.phase,positions:copy(positions),
-  inventory:w.physicalInventory.snapshot(),consumption:w.consumption.snapshot(),registry:registry(w),
+  ...pair,registry:registry(w),
   maintenance:copy(w.wasteMaintenanceState),maintenanceConfig:copy(w.wasteMaintenance),
   history:{capacity:history.capacity,nextEventId:history.nextEventId,retainedHash:digest(history.events)},
   ...(w.enhancedTick.failure?{failure:copy(w.enhancedTick.failure)}:{})};
  return {state:copy(c),hash:digest(c)};
 }
 export function captureEvidence(w,ticks,streamId,options={}){
+ assertHistoryScope(w.physicalInventory,w.consumption);
  const zero={events:w.history.snapshot().nextEventId-1,transactions:0,calls:0,phases:0};
  const start=checkpoint(w,streamId,zero);
  const r=auditCompletedWorld(w,ticks,options);
@@ -47,7 +58,9 @@ export function restoreCheckpoint(cp,events){
  assert.equal(digest(retained),s.history.retainedHash,'checkpoint history evidence');
  const ledger=EventLedger.fromSnapshot({version:1,capacity:s.history.capacity,nextEventId:s.history.nextEventId,events:retained});
  equal(ledger.query(),retained);
- totals(s.inventory);assert.equal(s.consumption.inventoryRevision,s.inventory.revision);
+ totals(s.inventory);assert.equal(s.consumption.version,1);
+ assert.equal(s.consumption.solventProvisioning,undefined,'unsupported digestive solvent provisioning/scheduling history');
+ assert.equal(s.consumption.inventoryRevision,s.inventory.revision);
  // Legacy inventory + consumption restore is authoritative and detached.
  const inventory=PhysicalInventory.restore(s.inventory),consumption=PhysicalConsumption.restore(inventory,s.consumption);
  equal(inventory.snapshot(),s.inventory);equal(consumption.snapshot(),s.consumption);
@@ -63,9 +76,9 @@ export function restoreCheckpoint(cp,events){
 // Validate journal cross references against actual transaction order,
 // consumption receipts and published maintenance evidence. The prior
 // adjacent observer verifies all physical/physiology boundaries at capture.
-export function verifyReferences(records){
+export function verifyReferences(records,initialRevision=records.transactions[0]?.rev??0){
  const {events,transactions,calls,phases}=records;
- let rev=transactions[0]?.rev??0,failures=0;
+ let rev=initialRevision,failures=0;
  const revisions=[rev],retired=new Set(),created=new Set();
  for(const t of transactions){
   assert.equal(t.rev,rev);
@@ -136,7 +149,7 @@ export function openEvidence(archive,root){
  assert.ok(a.phase==='ready'&&a.tick===0&&b.tick>=a.tick);
  for(const k of names){assert.equal(b.positions[k],records[k].length);if(k!=='events')assert.equal(a.positions[k],0);}
  const restored=time(()=>[restoreCheckpoint(archive.start,records.events),restoreCheckpoint(archive.end,records.events)]);
- const ref=time(()=>verifyReferences(records));assert.equal(ref.value.revision,b.inventory.revision);
+ const ref=time(()=>verifyReferences(records,a.inventory.revision));assert.equal(ref.value.revision,b.inventory.revision);
  assert.equal(b.phase==='failed',ref.value.failures>0);
  const reconstruction=time(()=>replayJournal(restored.value[0].inventory.snapshot(),records.transactions));
  equal(reconstruction.value,b.inventory);

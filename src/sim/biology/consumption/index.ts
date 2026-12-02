@@ -426,6 +426,12 @@ export class PhysicalConsumption {
     return withNutrition({ ...base, waterTurnover: Object.freeze({ wasteOwners, individuals }) });
   }
 
+  /** Read-only optional registration, for independent biological scheduling. */
+  findWaterTurnover(agentId: number): WaterTurnoverState | undefined {
+    this.getBody(agentId);
+    return this.#turnover.get(agentId);
+  }
+
   getWaterTurnover(agentId: number): WaterTurnoverState {
     this.getBody(agentId);
     const state = this.#turnover.get(agentId);

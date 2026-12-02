@@ -5,6 +5,8 @@ import {snapshot,stepWorld} from '../.sim-test/world.js';
 import {base,mixed,make,eager,conservative} from './benchmark-integrated-maintenance.mjs';
 import {buildStream,openStream,bytes,digest} from './physical-history-chunks.mjs';
 import {captureEvidence,buildEvidence,openEvidence} from './physical-history-evidence.mjs';
+import {movePhysical} from '../.sim-test/physical-world.js';
+import {thermalContacts} from '../.sim-test/environment/index.js';
 import {totals} from './integrated-maintenance-audit.mjs';
 const time=fn=>{const t=performance.now(),value=fn();return {value,ms:performance.now()-t};};
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -79,11 +81,26 @@ export function benchmarkEvidence(captured,settings){
   referenceMs:v.referenceMs,reconstructionMs:v.reconstructionMs,midpoint:v.midpoint,
   inventoryDigest:digest(v.reconstructed),samples:v.reconstructed.samples.length,revision:v.reconstructed.revision,
   nextSampleId:v.reconstructed.nextSampleId,mass:totals(v.reconstructed).mass,energyErrorJ:v.energyErrorJ,
-  retired:v.reference.retired.length,historicalRetired:v.reference.historicalRetired.length,failures:v.reference.failures};
+  retired:v.reference.retired.length,historicalRetired:v.reference.historicalRetired.length,failures:v.reference.failures,
+  heatTransactions:v.records.transactions.filter(t=>t.heatOutputs?.length===2).length};
  console.log('GAIA_PHYSICAL_HISTORY_EVIDENCE '+JSON.stringify(row));return row;
 }
-export function captureWithMidpoint(options,ticks,mid,policy,id){
- const w=make(options,policy),m=make(options,policy);
+// Separate controlled initial state: real privileged resource transfers
+// into the hub before the initial checkpoint. No artificial heat endpoints.
+export function positiveThermalWorld(options,policy){
+ const w=make({...options,initialTemperatureC:{wood:10,stone:40}},policy);
+ for(const material of ['wood','stone']){
+  const d=w.deposits.find(d=>d.material===material&&d.amount>=1);assert.ok(d);
+  const r=movePhysical(w,'deposit:'+d.id,'hub:'+w.hub.id,{wood:0,stone:0,[material]:1});assert.ok(r);
+ }
+ const edges=thermalContacts(w);assert.ok(edges.some(e=>{
+  const a=w.physicalInventory.get(e.a),b=w.physicalInventory.get(e.b);
+  return a.ownerId==='hub:'+w.hub.id&&a.temperatureC!==b.temperatureC;
+ }));
+ return w;
+}
+export function captureWithMidpoint(options,ticks,mid,policy,id,factory=make){
+ const w=factory(options,policy),m=factory(options,policy);
  const full=captureEvidence(w,ticks,id),prefix=captureEvidence(m,mid,id);
  for(const k of ['events','transactions','calls','phases'])assert.deepEqual(full.records[k].slice(0,prefix.records[k].length),prefix.records[k]);
  return {...full,midpoint:prefix.end};

@@ -11,6 +11,10 @@ import { copyDissolutionRequest, exactFields, isSolutionSample, productMassNg, s
   solutionRecord, stageLocalDissolution, validateExperimentPure, verifyLocalEndpoints } from '../chemistry/physical-dissolution.js';
 import type { AtomicDissolutionRequest, ExperimentSample, PersistentSolutionSample, SolutionExperimentConfig,
   SolutionExperimentSnapshot, LocalDissolutionStage } from '../chemistry/physical-dissolution.js';
+import { candidateConfig, candidateRecord, candidateProductMass, copyCandidateRequest, isCandidateSolution,
+  stageCandidateDissolution, validateCandidatePure, verifyCandidateEndpoints } from '../chemistry/candidate-dissolution.js';
+import type { CandidateDissolutionRequest, CandidateDissolutionStage, CandidateEndpointVerification,
+  CandidateExperimentSample, CandidateSolutionConfig, CandidateSolutionSample, CandidateSolutionSnapshot } from '../chemistry/candidate-dissolution.js';
 import { copyCoupledRequest, stageCoupledOxidation, verifyCoupledEndpoints } from '../chemistry/coupled-oxidation.js';
 import type { CoupledCarbonOxidationRequest, CoupledOxidationStage, WaterThermalMovement } from '../chemistry/coupled-oxidation.js';
 
@@ -69,6 +73,16 @@ export interface AtomicDissolutionReceipt extends LocalDissolutionStage {
   readonly actualDemandJ: number;
   readonly localEnergyResidualJ: number;
   readonly componentResidualNg: Readonly<{sucrose:number;water:number}>;
+}
+export interface CandidateDissolutionReceipt extends CandidateDissolutionStage, CandidateEndpointVerification {
+  readonly revision: number;
+  readonly crystalBefore: PersistentSample;
+  readonly crystalAfter: PersistentSample | null;
+  readonly solventBefore: PersistentSample;
+  readonly heatBefore: PersistentSample;
+  readonly heatAfter: PersistentSample;
+  readonly createdIds: readonly SampleId[];
+  readonly retiredIds: readonly SampleId[];
 }
 export interface HeatReceipt {
   readonly a: SampleId;
@@ -133,6 +147,8 @@ export class PhysicalInventory {
   #revision = 0;
   #referenceChemistry?: ReferenceChemistryAccount;
   #solutionConfig?: SolutionExperimentConfig;
+  #candidateConfig?: CandidateSolutionConfig;
+  #candidateSolutions = new Map<SampleId, CandidateSolutionSample>();
   #solutions = new Map<SampleId, PersistentSolutionSample>();
   private constructor() {}
 
@@ -225,7 +241,7 @@ export class PhysicalInventory {
     ids.add(s.sampleId);
   }
   #requireLegacy(): void {
-    if(this.#solutionConfig) throw new RangeError('Unsupported legacy operation on isolated solution experiment');
+    if(this.#solutionConfig||this.#candidateConfig) throw new RangeError('Unsupported legacy operation on isolated solution experiment');
   }
   #requireExperiment(): SolutionExperimentConfig {
     if(!this.#solutionConfig) throw new RangeError('Isolated solution experiment not enabled');
@@ -280,6 +296,108 @@ export class PhysicalInventory {
     this.#publish(solvent.sampleId,null);
     this.#publish(heat.sampleId,cooled);
     this.#publishSolution(stage.solution);
+    this.#nextSampleId=nextId+1;this.#revision=receipt.revision;
+    return receipt;
+  }
+
+  /** Distinct trusted bootstrap: no local-direct or production reference
+   * mode is installed on this inventory. No conversion/migration method. */
+  static initializeCandidateSolutionExperiment(samples:readonly OwnedMaterial[],config:CandidateSolutionConfig):PhysicalInventory {
+    if(!Array.isArray(samples)) throw new TypeError('Expected actual pure samples');
+    const c=candidateConfig(config),store=new PhysicalInventory();
+    store.#candidateConfig=c;
+    for(const input of samples) {
+      exactFields(input,['ownerId','materialId','phase','massKg','temperatureC']);
+      const s=record(input,store.#nextSampleId);
+      validateCandidatePure(s,c);
+      integer(store.#nextSampleId+1,1);
+      store.#publish(s.sampleId,s);
+      store.#nextSampleId++;
+    }
+    return store;
+  }
+
+  static restoreCandidateSolutionExperiment(snapshot:CandidateSolutionSnapshot):PhysicalInventory {
+    exactFields(snapshot,['version','kind','revision','nextSampleId','config','samples']);
+    if(snapshot.version!==3||snapshot.kind!=='isolated-candidate-sucrose-dissolution'||!Array.isArray(snapshot.samples))
+      throw new TypeError('Invalid candidate solution snapshot');
+    integer(snapshot.revision,0);integer(snapshot.nextSampleId,1);
+    const store=new PhysicalInventory(),c=candidateConfig(snapshot.config);
+    store.#candidateConfig=c;
+    for(const input of snapshot.samples) {
+      if(!input||typeof input!=='object') throw new TypeError('Invalid candidate experiment sample');
+      integer(input.sampleId,1);
+      if(input.sampleId>=snapshot.nextSampleId||store.#samples.has(input.sampleId)||store.#candidateSolutions.has(input.sampleId))
+        throw new RangeError('Duplicate or unallocated candidate sample ID');
+      if(isCandidateSolution(input)) store.#publishCandidateSolution(candidateRecord(input,c));
+      else {
+        exactFields(input,['sampleId','ownerId','materialId','phase','massKg','temperatureC']);
+        const s=record(input,input.sampleId);
+        validateCandidatePure(s,c);
+        store.#publish(s.sampleId,s);
+      }
+    }
+    if(store.#candidateSolutions.size!==snapshot.revision) throw new RangeError('Invalid candidate solution history count');
+    candidateProductMass(store.forCandidateOwner(c.productOwnerId),c);
+    store.#revision=snapshot.revision;store.#nextSampleId=snapshot.nextSampleId;
+    return store;
+  }
+  #publishCandidateSolution(s:CandidateSolutionSample):void {
+    this.#candidateSolutions.set(s.sampleId,s);
+    let ids=this.#ownerSamples.get(s.ownerId);
+    if(!ids) {ids=new Set<SampleId>();this.#ownerSamples.set(s.ownerId,ids);}
+    ids.add(s.sampleId);
+  }
+  #requireCandidate():CandidateSolutionConfig {
+    if(!this.#candidateConfig) throw new RangeError('Candidate solution experiment not enabled');
+    return this.#candidateConfig;
+  }
+  getCandidateSample(sampleId:SampleId):CandidateExperimentSample|undefined {
+    this.#requireCandidate();integer(sampleId,1);
+    return this.#samples.get(sampleId)??this.#candidateSolutions.get(sampleId);
+  }
+  forCandidateOwner(ownerId:OwnerId):readonly CandidateExperimentSample[] {
+    this.#requireCandidate();owner(ownerId);
+    const ids=this.#ownerSamples.get(ownerId);
+    return Object.freeze(ids?[...ids].sort((a,b)=>a-b)
+      .map(id=>(this.#samples.get(id)??this.#candidateSolutions.get(id))!):[]);
+  }
+  candidateSolutionSnapshot():CandidateSolutionSnapshot {
+    const config=this.#requireCandidate();
+    return Object.freeze({version:3,kind:'isolated-candidate-sucrose-dissolution',revision:this.#revision,
+      nextSampleId:this.#nextSampleId,config,
+      samples:Object.freeze([...this.#samples.values(),...this.#candidateSolutions.values()].sort((a,b)=>a.sampleId-b.sampleId))});
+  }
+
+  /** Actual isolated binary candidate experiment. Only the merged candidate
+   * budget may define reference/excess heat; no production or local account. */
+  dissolveSucroseCandidate(request:CandidateDissolutionRequest):CandidateDissolutionReceipt {
+    const config=this.#requireCandidate(),q=copyCandidateRequest(request);
+    integer(q.expectedRevision,0);
+    if(q.expectedRevision!==this.#revision) throw new RangeError('Stale inventory revision');
+    integer(this.#revision+1,0);
+    const read=(id:SampleId):PersistentSample=>{
+      const s=this.#samples.get(id);
+      if(!s) throw new RangeError('Missing or unsupported pure participant');
+      return s;
+    };
+    const crystal=read(q.crystalSampleId),solvent=read(q.solventSampleId),heat=read(q.heatSampleId);
+    const occupiedNg=candidateProductMass(this.forCandidateOwner(config.productOwnerId),config);
+    const nextId=this.#nextSampleId;integer(nextId+1,1);
+    const stage=stageCandidateDissolution(q,config,crystal,solvent,heat,occupiedNg,nextId);
+    const remaining=stage.remainingKg===0?null:record({...crystal,massKg:stage.remainingKg},crystal.sampleId);
+    const cooled=record({...heat,temperatureC:stage.finalHeatTemperatureC},heat.sampleId);
+    const verification=verifyCandidateEndpoints(stage,crystal,solvent,heat,remaining,cooled,stage.solution);
+    const retiredIds=Object.freeze(remaining?[solvent.sampleId]:[crystal.sampleId,solvent.sampleId]);
+    const receipt=Object.freeze({...stage,...verification,revision:q.expectedRevision+1,
+      crystalBefore:crystal,crystalAfter:remaining,solventBefore:solvent,heatBefore:heat,heatAfter:cooled,
+      createdIds:Object.freeze([nextId]),retiredIds});
+    if(this.#revision!==q.expectedRevision) throw new RangeError('Stale inventory revision');
+    // All validation, allocations and receipt creation precede publication.
+    this.#publish(crystal.sampleId,remaining);
+    this.#publish(solvent.sampleId,null);
+    this.#publish(heat.sampleId,cooled);
+    this.#publishCandidateSolution(stage.solution);
     this.#nextSampleId=nextId+1;this.#revision=receipt.revision;
     return receipt;
   }
