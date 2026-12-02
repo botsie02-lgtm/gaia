@@ -221,3 +221,87 @@ before implementation. Current implementation keeps every production
 event and existing retention policy exactly unchanged. No full World
 restore, no new thermal/chemistry/waste-treatment rule and no retained
 memory claim.
+
+## Sprint 010 preliminary-review correction and historical measurement provenance
+
+Architecture independently identified the syntax failure at reviewed head
+df41a6938f4283db5e94c8f8ec53545584a413db, CI 46789006158
+(526/527, integrated test file failed to load). The journal insertion
+contained 21 literal escaped newline sequences on a line beginning with
+a comment. This hid both replayJournal and auditCompletedWorld's
+declaration, leaving an illegal top-level return. Do not treat that
+reviewed head as tested or mergeable. The earlier successful
+[46788214565](https://github.com/botsie02-lgtm/gaia/actions/runs/46788214565)
+capture at 0abcf59 (531/531) preceded the broken insertion. Its real
+adjacent transaction/maintenance evidence and performance data remain
+historical measurements; it did not execute the later journal replay or
+refined eligibility profiler.
+
+Actual source newlines and function boundaries restored in e6b403f.
+The branch incorporates c47fde4d8d9d84dc278bfa372c80eb8e4d75b74c
+(PRs #56/#58/#60 merged) with merge 1b511c1; no production paths edited
+by this branch. A CI-only syntax gate in 5f43c06 checks the three new
+scripts and two test files with node --check before npm test. CI
+46793553277 verified that gate before running the suite. Local git
+access was blocked by DNS; the exact repository sources are verified
+through GitHub CI rather than claiming local execution. GitHub's
+connector does not list push-only main runs; combined suite verification
+is on the feature branch including the exact merged main. The earlier
+PR #60 CI 46788559576 passed 536/536 against bab2e30, not the final
+combined c47fde4 baseline.
+
+The historical extended capture (0abcf59, CI 46788214565) had these
+actual long-workload observations. One measured raw repeat after warmup,
+separate instrumentation, unchanged physical rules and finite resources.
+
+| Scenario | Policy | Live/waste | Pairs/batches | Revision | World JSON B | Inventory JSON B | History JSON B |
+|---|---|---:|---:|---:|---:|---:|---:|
+| thermal 400 | off | 2047/1680 | 0/0 | 5076 | 2141409 | 247430 | 1759521 |
+| thermal 400 | eager | 381/14 | 1666/769 | 5845 | 2578374 | 43883 | 2398953 |
+| thermal 400 | conservative | 401/34 | 1646/267 | 5343 | 2400958 | 46462 | 2218723 |
+| mixed 600 | off | 2644/2198 | 0/0 | 7301 | 3016495 | 320246 | 2464700 |
+| mixed 600 | eager | 471/25 | 2173/1093 | 8394 | 3625847 | 54624 | 3336488 |
+| mixed 600 | conservative | 551/105 | 2093/360 | 7661 | 3361878 | 64523 | 3058336 |
+
+| Scenario | Policy | Raw step ms | Scheduler ms | Maintenance append ms | Raw 20 snapshots ms |
+|---|---|---:|---:|---:|---:|
+| thermal 400 | off | 1023.082 | 0 | 0 | 116.505 |
+| thermal 400 | eager | 974.081 | 14.601 | 13.434 | 137.036 |
+| thermal 400 | conservative | 998.925 | 11.615 | 9.685 | 240.069 |
+| mixed 600 | off | 2886.200 | 0 | 0 | 315.151 |
+| mixed 600 | eager | 2557.076 | 23.078 | 19.056 | 420.283 |
+| mixed 600 | conservative | 2850.793 | 14.034 | 12.520 | 380.278 |
+
+Historical maintenance payload original/packed bytes: thermal eager
+637718/164709, conservative 458364/116657; mixed eager 869464/226008,
+conservative 592358/151205. All-event gzip sizes thermal off/eager/
+conservative 223250/295222/283535 B; mixed 336185/431777/412854 B.
+Exact round-trip comparison, no production history changes.
+All twelve historical benchmark arms had exact material mass and
+zero compensated sensible energy discrepancy; long per-schedule
+full snapshot digests:
+- thermal off e9e3be861fd31aaeb35b00fe82424fac4043bc77b52c5606a0acca69b4e6aa7f
+- thermal eager dd882d03c26edb3cc91c1d82bf91ff510cfae39a11a28a30f84f955064bb21bc
+- thermal conservative bcba269d18c789bcd61ef04ce446cc1041694aac3b29232a5f04f87865828392
+- mixed off fef0b4d05978a109c1e94143b64c85442d667049cdbb127d6fe23cc198bdcd11
+- mixed eager 755254116e164cfc0d7b18fe2eb7d042fe49b207b056b748520c2c02e137ee65
+- mixed conservative b86fbf7a0ba653a9d2b1616b4cb523ca963525f482251248bf17d05cc34e1353
+
+The repaired observer explicitly returns the reconstructed inventory;
+the mixed fixture replays a detached clone of the actual operation
+journal, verifies equality with actual final inventory and logs both
+SHA-256 fingerprints, revision, allocation cursor, sample count, mass
+and compensated energy residual. The partial-failure fixture also
+compares reconstruction against the actual committed prefix.
+
+Scope remains version-1 six-material World inventory, without reference
+chemistry account or composite records. The new solution mode is
+deliberately separate: a real isolated dissolution creates a composite
+sample; legacy snapshot access, replay and totals reject the incompatible
+schema. A forged version-1 wrapper containing composite records also
+rejects. The test checks the actual solution snapshot remains unchanged,
+and normal version-1 World replay still works. No solution physics or
+production maintenance/consumption changes. Do not claim the legacy
+auditor can audit composite chemistry. The final CI report in PR #55
+identifies the actual tested revision and fresh measurements; historical
+timings above are not relabeled as final-head results.
