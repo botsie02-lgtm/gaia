@@ -1,6 +1,15 @@
 import { PhysicalInventory } from '../../inventory/index.js';
 import type { InventoryOperation, SampleId } from '../../inventory/index.js';
 import type { MaterialId, MaterialPhase } from '../../materials/index.js';
+import { compartmentOwnerId, MS_PER_HOUR } from '../metabolism/compartments.js';
+import { transportKgToNg, transportSplitKg } from '../metabolism/transport-mass.js';
+import { copyProvisioning, solventMassNg, MAX_PROVISIONING_SELECTIONS } from '../metabolism/provisioning.js';
+import type { SolventProvisioningRegistration, SolventProvisioningState, SolventProvisioningSnapshot,
+  SolventProvisioningRequest, SolventProvisioningReceipt, SolventProvisioningMovement,
+  RetainedWaterBalances } from '../metabolism/provisioning.js';
+export type { SolventProvisioningRegistration, SolventProvisioningState, SolventProvisioningSnapshot,
+  SolventProvisioningRequest, SolventProvisioningReceipt, SolventProvisioningMovement,
+  RetainedWaterBalances } from '../metabolism/provisioning.js';
 import { digestiveFoodOwnerId, getFoodProfile, SUCROSE_FOOD_PROFILE } from '../nutrition/index.js';
 import type { DigestiveOwnerId, NutritionOptions, NutritionRegistration, NutritionSnapshot,
   NutritionState } from '../nutrition/index.js';
@@ -47,6 +56,8 @@ export interface ConsumptionSnapshot {
   readonly waterTurnover?: WaterTurnoverSnapshot;
   /** Opt-in feeding metadata; old disabled snapshots have no new fields. */
   readonly nutrition?: NutritionSnapshot;
+  /** Opt-in internal water provisioning; absent in legacy saves. */
+  readonly solventProvisioning?: SolventProvisioningSnapshot;
 }
 interface ConsumptionRequest {
   readonly agentId: number;
@@ -216,9 +227,11 @@ export class PhysicalConsumption {
   readonly #nutritionEnabled: boolean;
   readonly #foodSources = new Map<ResourceOwnerId, string>();
   readonly #nutrition = new Map<number, NutritionState>();
+  readonly #provisioning = new Map<number, SolventProvisioningState>();
+  readonly #provisioningEnabled: boolean;
 
   private constructor(inventory: PhysicalInventory, sourceOwners: readonly ResourceOwnerId[],
-    bodies: readonly BodyConsumptionState[], turnover?: WaterTurnoverSnapshot, nutrition?: NutritionSnapshot) {
+    bodies: readonly BodyConsumptionState[], turnover?: WaterTurnoverSnapshot, nutrition?: NutritionSnapshot, provisioning?: SolventProvisioningSnapshot) {
     if (!(inventory instanceof PhysicalInventory)) throw new TypeError('Expected physical inventory');
     if (authorities.has(inventory)) throw new RangeError('Consumption authority already exists');
     if (!Array.isArray(sourceOwners) || !Array.isArray(bodies)) throw new TypeError('Invalid owner registry');
@@ -285,12 +298,32 @@ export class PhysicalConsumption {
         this.#nutrition.set(state.agentId, state);
       }
     }
+    this.#provisioningEnabled = provisioning !== undefined;
+    if (provisioning !== undefined) {
+      object(provisioning,'solvent provisioning snapshot');
+      if (provisioning.version !== 1 || !Array.isArray(provisioning.individuals)) {
+        throw new RangeError('Invalid provisioning registry or version');
+      }
+      for (const entry of provisioning.individuals as readonly SolventProvisioningState[]) {
+        object(entry,'solvent provisioning state');
+        const state = copyProvisioning(entry,entry.throughMs);
+        const body = this.getBody(state.agentId);
+        this.getNutrition(state.agentId);
+        if (this.#provisioning.has(state.agentId)) throw new RangeError('Duplicate provisioning registration');
+        if (transportKgToNg(body.config.capacityKg) > state.totalWaterCapacityNg) {
+          throw new RangeError('Body capacity exceeds total retained water capacity');
+        }
+        this.#retainedWater(state);
+        this.#provisioning.set(state.agentId,state);
+      }
+    }
     authorities.add(inventory);
   }
 
   /** Trusted bootstrap only; no samples are created, including body water. */
   static initialize(inventory: PhysicalInventory, sourceOwners: readonly ResourceOwnerId[],
-    registrations: readonly BodyRegistration[], turnover?: WaterTurnoverOptions, nutrition?: NutritionOptions): PhysicalConsumption {
+    registrations: readonly BodyRegistration[], turnover?: WaterTurnoverOptions, nutrition?: NutritionOptions,
+    provisioning?: readonly SolventProvisioningRegistration[]): PhysicalConsumption {
     if (!Array.isArray(registrations)) throw new TypeError('Expected body registrations');
     let initialTurnover: WaterTurnoverSnapshot | undefined;
     if (turnover !== undefined) {
@@ -306,8 +339,11 @@ export class PhysicalConsumption {
       initialNutrition = { version: 1, sources: nutrition.sources,
         individuals: nutrition.individuals.map(entry => copyNutrition(entry, 0)) };
     }
+    if (provisioning !== undefined && !Array.isArray(provisioning)) throw new TypeError('Expected provisioning registrations');
+    const initialProvisioning: SolventProvisioningSnapshot | undefined = provisioning === undefined ? undefined :
+      {version:1,individuals:provisioning.map(entry=>copyProvisioning(entry,0))};
     return new PhysicalConsumption(inventory, sourceOwners,
-      registrations.map(body => copyBody(body, 0)), initialTurnover, initialNutrition);
+      registrations.map(body => copyBody(body, 0)), initialTurnover, initialNutrition, initialProvisioning);
   }
 
   /** Restore alongside the matching trusted inventory snapshot, not by
@@ -330,7 +366,7 @@ export class PhysicalConsumption {
       if (body.lastSequence > remainingRevisions) throw new RangeError('Impossible total consumption sequences');
       remainingRevisions -= body.lastSequence;
     }
-    return new PhysicalConsumption(inventory, snapshot.sourceOwners, bodies, snapshot.waterTurnover, snapshot.nutrition);
+    return new PhysicalConsumption(inventory, snapshot.sourceOwners, bodies, snapshot.waterTurnover, snapshot.nutrition, snapshot.solventProvisioning);
   }
 
   getBody(agentId: number): BodyConsumptionState {
@@ -363,14 +399,20 @@ export class PhysicalConsumption {
     for (const body of bodies) this.#reservoirUnits(body);
     const base = { version: 1 as const, inventoryRevision: this.#inventory.revision,
       sourceOwners: Object.freeze([...this.#sources].sort()), bodies: Object.freeze(bodies) };
+    const withProvisioning = (snapshot: ConsumptionSnapshot): ConsumptionSnapshot => {
+      if (!this.#provisioningEnabled) return Object.freeze(snapshot);
+      const individuals = Object.freeze([...this.#provisioning.values()].sort((a,b)=>a.agentId-b.agentId));
+      for (const state of individuals) this.#retainedWater(state);
+      return Object.freeze({...snapshot,solventProvisioning:Object.freeze({version:1 as const,individuals})});
+    };
     const withNutrition = (snapshot: ConsumptionSnapshot): ConsumptionSnapshot => {
-      if (!this.#nutritionEnabled) return Object.freeze(snapshot);
+      if (!this.#nutritionEnabled) return withProvisioning(snapshot);
       const sources = Object.freeze([...this.#foodSources.entries()]
         .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
         .map(([sourceOwnerId, foodProfileId]) => Object.freeze({ sourceOwnerId, foodProfileId })));
       const individuals = Object.freeze([...this.#nutrition.values()].sort((a, b) => a.agentId - b.agentId));
       for (const state of individuals) this.#digestiveUnits(state);
-      return Object.freeze({ ...snapshot, nutrition: Object.freeze({ version: 1 as const, sources, individuals }) });
+      return withProvisioning({ ...snapshot, nutrition: Object.freeze({ version: 1 as const, sources, individuals }) });
     };
     if (!this.#turnoverEnabled) return withNutrition(base);
     const wasteOwners = Object.freeze([...this.#wasteOwners].sort());
@@ -475,6 +517,118 @@ export class PhysicalConsumption {
     if (moved > 0) this.#inventory.transact(expectedInventoryRevision, operations);
     this.#turnover.set(agentId, plan.next);
     return receipt;
+  }
+
+  getSolventProvisioning(agentId: number): SolventProvisioningState {
+    this.getBody(agentId);
+    const state = this.#provisioning.get(agentId);
+    if (!state) throw new RangeError('Solvent provisioning not registered for individual');
+    return state;
+  }
+
+  #retainedWater(state: SolventProvisioningState): RetainedWaterBalances {
+    const bodyNg = transportKgToNg(this.reservoirMassKg(state.agentId));
+    const digestiveNg = solventMassNg(this.#inventory,state.agentId,'digestive-solvent',state.digestiveCapacityNg);
+    const absorbedNg = solventMassNg(this.#inventory,state.agentId,'absorbed-nutrients',state.absorbedCapacityNg);
+    // Each value is <= 2^50, so this sum is an exact safe integer.
+    const totalNg = bodyNg + digestiveNg + absorbedNg;
+    if (totalNg > state.totalWaterCapacityNg) throw new RangeError('Total retained water exceeds capacity');
+    return Object.freeze({bodyNg,digestiveNg,absorbedNg,totalNg});
+  }
+
+  retainedWaterBalances(agentId: number): RetainedWaterBalances {
+    return this.#retainedWater(this.getSolventProvisioning(agentId));
+  }
+
+  /** Read-only pairing/capacity guard for the existing solvent transport.
+   * One provisioning registration owns the capacity policy; no independent
+   * executor can configure a conflicting capacity for the same owners. */
+  assertSolventTransportRegistration(inventory: PhysicalInventory, agentId: number,
+    digestiveCapacityNg: number, absorbedCapacityNg: number): void {
+    if (inventory !== this.#inventory) throw new RangeError('Mismatched paired inventory');
+    this.getBody(agentId);
+    const state = this.#provisioning.get(agentId);
+    if (state && (state.digestiveCapacityNg !== digestiveCapacityNg || state.absorbedCapacityNg !== absorbedCapacityNg)) {
+      throw new RangeError('Mismatched registered solvent capacities');
+    }
+    if (state) this.#retainedWater(state);
+  }
+
+  /** Sole authorized body-water -> digestive-solvent operation. Only exact
+   * legacy grid portions leave this owner; no physiology or turnover change. */
+  provisionDigestiveSolvent(request: SolventProvisioningRequest): SolventProvisioningReceipt {
+    object(request,'solvent provisioning request');
+    const {kind,agentId,startMs,endMs,expectedInventoryRevision,selections} = request;
+    if (kind !== 'provision-digestive-solvent') throw new RangeError('Invalid provisioning kind');
+    const state = this.getSolventProvisioning(agentId);
+    const body = this.getBody(agentId);
+    integer(startMs,0,'interval start');
+    integer(endMs,1,'interval end');
+    if (startMs !== state.throughMs || endMs <= startMs) throw new RangeError('Duplicate or noncontiguous provisioning interval');
+    integer(expectedInventoryRevision,0,'inventory revision');
+    if (expectedInventoryRevision !== this.#inventory.revision) throw new RangeError('Stale inventory revision');
+    if (!Array.isArray(selections) || selections.length > MAX_PROVISIONING_SELECTIONS) throw new RangeError('Invalid provisioning selection budget');
+    const selected: {sampleId: number; massKg: number}[] = [];
+    const seen = new Set<number>();
+    for (const entry of selections) {
+      object(entry,'provisioning selection');
+      integer(entry.sampleId,1,'sample ID');
+      if (seen.has(entry.sampleId)) throw new RangeError('Duplicate selected sample');
+      seen.add(entry.sampleId);
+      selected.push({sampleId:entry.sampleId,massKg:kg(units(entry.massKg,false))});
+    }
+    selected.sort((a,b)=>a.sampleId-b.sampleId);
+    const before = this.#retainedWater(state);
+    const sourceOwnerId = body.reservoirOwnerId;
+    const destinationOwnerId = compartmentOwnerId(agentId,'digestive-solvent');
+    let sourceRemaining = before.bodyNg;
+    let destinationRemaining = state.digestiveCapacityNg-before.digestiveNg;
+    let nextId = this.#inventory.nextSampleId;
+    const operations: InventoryOperation[] = [];
+    const movements: SolventProvisioningMovement[] = [];
+    for (const entry of selected) {
+      const sample = this.#inventory.get(entry.sampleId);
+      if (!sample || sample.ownerId !== sourceOwnerId || sample.materialId !== 'water' || sample.phase !== 'liquid') {
+        throw new RangeError('Unknown or unauthorized body-water sample');
+      }
+      const available = units(sample.massKg,false);
+      const requested = units(entry.massKg,false);
+      const movedNg = transportKgToNg(entry.massKg);
+      if (requested > available || movedNg > sourceRemaining) throw new RangeError('Insufficient selected body water');
+      if (movedNg > destinationRemaining) throw new RangeError('Insufficient digestive solvent capacity');
+      sourceRemaining -= movedNg;
+      destinationRemaining -= movedNg;
+      const remainingMassKg = kg(available-requested);
+      let transferredSampleId = entry.sampleId;
+      if (remainingMassKg > 0) {
+        transportSplitKg(sample.massKg,movedNg);
+        transferredSampleId = nextId++;
+        operations.push({kind:'split',sampleId:entry.sampleId,massKg:entry.massKg});
+      }
+      operations.push({kind:'transfer',sampleId:transferredSampleId,fromOwnerId:sourceOwnerId,toOwnerId:destinationOwnerId});
+      movements.push(Object.freeze({...entry,transferredSampleId,beforeMassKg:sample.massKg,remainingMassKg,temperatureC:sample.temperatureC}));
+    }
+    const movedNg = before.bodyNg-sourceRemaining;
+    // Preserve existing turnover state exactly. A nonzero carry cannot be
+    // restored with an empty reservoir; do not silently discard it here.
+    if (sourceRemaining === 0 && (this.#turnover.get(agentId)?.carryNumerator ?? 0) !== 0) {
+      throw new RangeError('Cannot empty body water with pending turnover carry');
+    }
+    if (BigInt(movedNg)*BigInt(MS_PER_HOUR) > BigInt(state.rateNgPerHour)*BigInt(endMs-startMs)) {
+      throw new RangeError('Provisioning exceeds interval rate budget');
+    }
+    const revision = expectedInventoryRevision+(movedNg>0?1:0);
+    integer(revision,0,'next inventory revision');
+    const next = Object.freeze({...state,throughMs:endMs});
+    const after = Object.freeze({bodyNg:sourceRemaining,digestiveNg:state.digestiveCapacityNg-destinationRemaining,
+      absorbedNg:before.absorbedNg,totalNg:before.totalNg});
+    const base = Object.freeze({version:1 as const,kind:'provision-digestive-solvent' as const,
+      status:movedNg>0?'committed' as const:'no-op' as const,agentId,startMs,endMs,sourceOwnerId,destinationOwnerId,
+      materialId:'water' as const,phase:'liquid' as const,massNg:movedNg,massKg:movedNg/1e12,after,
+      inventoryRevision:revision,movements:Object.freeze(movements)});
+    const inventoryReceipt = movedNg>0 ? this.#inventory.transact(expectedInventoryRevision,operations) : null;
+    this.#provisioning.set(agentId,next);
+    return Object.freeze({...base,inventoryReceipt});
   }
 
   /** Optional pure-biological time progression, retaining the consumption
@@ -588,6 +742,13 @@ export class PhysicalConsumption {
       throw new RangeError('Insufficient body reservoir capacity');
     }
 
+    const provisioning = this.#provisioning.get(agentId);
+    if (provisioning) {
+      const retained = this.#retainedWater(provisioning);
+      if (transportKgToNg(kg(requested)) > provisioning.totalWaterCapacityNg-retained.totalNg) {
+        throw new RangeError('Insufficient total retained water capacity');
+      }
+    }
     const { operations, movements } = this.#planWaterTransfer(sourceOwnerId, body.reservoirOwnerId, requested);
 
     const rawRelief = kg(requested) * body.config.thirstReliefPerKg;
