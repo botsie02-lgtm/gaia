@@ -57,10 +57,13 @@ Measure separate food/water first sightings and relief; no survival claim.
 
 ## Future chemistry / transformation audit contract
 
-Six-material catalog pinned by nutrition inspector. Existing legacy
-five-material auditors reject sucrose; this module rejects any expanded
-catalog until explicit review, even if no new material present. Chemistry
-species registry not equivalent to inventory catalog. Future QA must
+Six-material accounting pinned by nutrition inspector. Existing legacy
+five-material auditors reject sucrose. The merged catalog has nine material
+definitions; the merged nutrition inspector expressly acknowledges the three
+additive definitions without including them in its accounting scope. Actual
+graphite, oxygen or carbon-dioxide samples or any enabled referenceChemistry
+account (even zero receivedJ) are rejected. Unknown catalog revisions still
+reject. Chemistry species registry is not equivalent to inventory catalog. Future QA must
 introduce versioned explicit material/phase/species mappings and reference
 cp/enthalpy conventions. Transformations need adjacent actual atomic
 input/output samples and exact limiting-reactant/stoichiometric balance,
@@ -377,3 +380,151 @@ Future chemical/material compatibility must be reviewed by Architecture.
 No production changes, no unfinished branch, no full World restoration,
 metabolism or sustainable survival claim.
 
+
+## Sprint 008 finalisation — compatibility boundary (2026-12-02)
+
+Architecture reviewed ca2efa0, PR CI 46583020344 (436/436 passed).
+Main 4d20adb114f544ec2b4606a8ad859ba2938c6ab6 includes #45, #47,
+#48 and #49; [combined main CI 46780769710](https://github.com/botsie02-lgtm/gaia/actions/runs/46780769710)
+469/469, zero failures/skips/cancellations, TypeScript and production build.
+Incorporated exact main tree plus the four existing specialist files in
+two-parent merge 4323d2ee040348a72e5d95ccb18f03e215aab2d7. No production module, existing audit algorithm,
+benchmark builder or historical measurement table changed.
+
+Read WORLD_SEARCH_RECOVERY.md, CHEMICAL_THERMAL_ENERGY.md,
+DIGESTIVE_METABOLIC_COMPARTMENTS.md and expanded CHEMISTRY.md.
+The integrated controller now has recoveryState, read-only adaptiveState
+and goalState projections, recoveryArbitration (including surveyPlanned),
+and feedback with actual movedTo on successful move. It deliberately lacks
+legacy adaptiveArbitration and surveySelection. The four-policy observer
+does not interpret those projections as ordinary adaptive authority.
+Both auditFeedingWorld and attachFeedingObserver check searchRecovery
+before any tick or method instrumentation; runIntegratedFeeding accepts
+only omitted/false recovery in its configuration type and rejects other
+values at runtime before World creation. Reject even zero-tick audits.
+Pure feedingCapture remains usable for read-only adjacent inventory and
+consumption boundary checks regardless of controller; it does not inspect
+arbitration. attachFeedingObserver validates the initial actual nutrition
+boundary before assigning any wrapper; every later capture retains the
+same merged nutrition checks.
+
+The regression tests exercise actual recovery-enabled mixed Worlds
+with both adjacent settings and zero/one requested ticks, standalone
+observer attachment and factory rejection. They compare whole snapshot,
+tick/phase, own method descriptors and callable identities, not only
+serialized state. Explicit disabled recovery remains identical to omitted.
+Nine catalog definitions, exactly six accounted material keys. Actual
+restored PhysicalInventory/PhysicalConsumption pairs hold each new material
+individually under an already registered unrelated hub owner, or a reference
+heat account with zero receivedJ and only old materials. A deliberately
+unsupported shallow test adapter exposes the real pair to capture and audit
+entry points, never steps it; this is not full World restoration. Assert
+fail-closed without snapshot or wrapper mutation in every case. The
+original World pair remains unchanged. No filter, fake inventory or
+parallel chemical ledger is passed into nutrition-audit.ts.
+
+### Subsequent independent recovery-enabled feeding audit
+
+This finalisation does not add a fifth comparison policy to the existing
+observer. World Systems' integrated recovery tests exist on main; passing
+them is not independent QA validation of recovery arbitration. Create a
+separate explicit recovery-aware audit entry point, preserving the original
+O/D/A/AD measurements and scoped observer. Require:
+
+- Frozen approved tuning, sole recoveryState authority with read-only
+  adaptiveState/goalState identity projections. Validate bounded counters,
+  food and water rejection stamps, pending survey/return state and completed
+  tick restoration of the individual state; no second writable commitment.
+- Observe actual one-per-tick local observation/memory/discovery ingest,
+  including work and rest. Independently track true unique sightings and
+  actual previous movement endpoint, selected waypoint and subsequent
+  observation. Attribute novel coverage and approach credit only to the
+  corresponding successful survey; no credit for unrelated sight or replaced
+  waypoint alone. Distinguish exact observer coverage from approximate
+  discovery state. Audit attempt/stagnation caps, retry eligibility,
+  actual cargo return/delivery, mandatory rest and no duplicate planning.
+- Use actual recoveryArbitration scores/adjustments and surveyPlanned;
+  never expect old adaptiveArbitration/surveySelection. Capture actual
+  pending recoveryState prior to feedback, compare independently projected
+  actual feedback (request identity, status, original target and distinct
+  sequence, actual relief, movedTo iff successful movement) with
+  resolveSearchRecoveryFeedback/restoreSearchRecoveryState successor.
+  Count actual controller calls where instrumentable; pure API equivalence
+  is a controller integration check, not independent policy mathematics.
+- Reuse unmodified six-material adjacent auditor for real feed/drink/loss/
+  time calls, including zero relief, capacity blockage, rejected contention,
+  rollback, actual source exclusions and reopening by changed local evidence.
+  Verify feeding/drinking, turnover then elapsed biology then single recovery
+  feedback; partial failures at each boundary retain earlier commits and
+  halt without replay. No movement counted as relief; no hidden stock or
+  source position inferred from observer records.
+- Run O/D/A/AD/R on matched food-only, nearby mixed, separated, distant,
+  finite exhaustion, saturation, zero-sight and held-out scenarios; compare
+  full snapshots, per-individual first sightings/commits, relief, true
+  coverage, cargo saturation/delivery, rest and condition. Use the existing
+  four-policy and partial-controller recovery measurements as distinct
+  baselines; report actual integrated changes, including any regressions.
+  Never claim sustainable survival from greater exploration or consumption.
+
+### Subsequent independent reaction / energy audit
+
+The merged atomic oxidation executor really retires exhausted reactant
+IDs and creates a CO2 product at one revision, with a finite dedicated
+reference heat account. This is outside both nutrition and legacy
+consumption audits. Future separate reaction observer must capture actual
+adjacent inventory/index/account snapshots, revision and authorized request
+identities; independently reconstruct consumed quantities from before/after
+records, retained remainders and created/retired IDs, not just accept
+production plan or receipt. For the reference carbon case, graphite
+0.012011 kg/mol and oxygen 0.031998 kg/mol yield CO2 0.044009 kg/mol;
+check total mass and C/H/O atoms across actual reactants/products,
+untouched material records, owners/phases, limiting extent and finite
+capacity. Per-material mass changes are expected under reaction, not
+exceptions to old transfer-only conservation. Reconcile monotonic ID
+allocation separately from live sample count: exhausted inputs absent
+from both ID and owner index, surviving residuals preserve identity,
+product IDs fresh, receipt lineage retained and no retired ID reuse.
+Verify account/owner authorization, stale revisions, exhaustion,
+failed allocation/insufficient heat capacity and atomic rollback of
+matter, account, cursor and revision; paired deterministic continuation.
+The reference account is received heat bookkeeping only, not spendable
+metabolic energy or a physical-temperature reservoir.
+
+Thermal sensibleEnergyJ uses m*cp*T(K), offset from absolute zero.
+For unchanged material/capacity the offset cancels across transfer or
+temperature change; not across reactions with changed total heat capacity.
+Use common reference 298.15 K, 100 kPa for formation enthalpy plus
+sensible increments m*cp*(T-298.15 K) (or supported molar terms).
+At 25 C all reacting sensible increments vanish; independently reconcile
+formation enthalpy decrease with actual increase in finite reference
+heat account (393510 J/mol carbon oxidation). Report raw legacy
+absolute-zero sensible difference separately, never count it as extra
+reaction energy or add the reference heat credit to it. Do not combine
+gross/dietary food metadata with reaction release. For future closed
+constant-pressure boundary verify signed Delta H = Q + W_nonPV,on
+with explicit finite heat, work and storage flows; separate PV work
+p Delta V only with an explicit volume model, Delta U = Delta H - p Delta V,
+otherwise unknown internal-energy/PV terms. Constant volume requires
+independent internal-energy convention, Cv and volume/EOS; do not
+equate enthalpy with internal energy. No implicit oxygen, energy sink,
+ATP yield, mechanical efficiency or actual heat transport claim.
+
+Digestive planning remains hypothetical: physical observations are not
+permission to execute reference plans. Validate actual solution/solute/
+solvent mapping, dissolution energetics, oxygen and product compartments,
+finite capacities and authorized transport before any later integration.
+Audit water counted once, elemental stoichiometry, actual reacted amounts
+at declared precision (do not round to ingestion's 1/1024 kg grid),
+material/phase/product identity, separate intervals and accepted cursor,
+and actual removal of crystal mass before freeing digestive capacity.
+Reconcile explicit actual chemical/sensible/storage/heat/work accounts
+and any environmental exchanges atomically; no synthetic hunger relief,
+no reference plan treated as an actual reaction receipt. Existing
+nutrition auditors must stay fail-closed on transformed material or
+reference chemistry accounts. No new chemistry, metabolic authority or
+general energy-conservation claim in this finalisation.
+
+The original 12 mandatory rows are re-executed by standard CI; the 12
+extended rows remain optional using the unchanged benchmark and replay
+flag. Historical 24-row measurements are retained as their documented
+8bf8288 evidence, not relabeled as new merged-baseline measurements.

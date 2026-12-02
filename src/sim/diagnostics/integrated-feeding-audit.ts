@@ -1,5 +1,6 @@
 /** Nutrition-enabled, split-only World observer. No policy inputs or mutations
- * except temporary instance-local wrappers, always detached in finally. */
+ * except temporary instance-local wrappers, always detached in finally.
+ * Ordinary/discovery/adaptive/combined policies only; recovery is a distinct controller. */
 import {createWorld,stepWorld,snapshot,AGENT_COUNT} from '../world.js';
 import type {WorldOptions} from '../world.js';
 import type {World,Agent,Position} from '../model.js';
@@ -16,6 +17,10 @@ import type {ResolvedAction} from '../world-biology.js';
 
 const eq=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 function check(ok:unknown,m:string):asserts ok{if(!ok)throw Error('Integrated feeding audit: '+m);}
+const recoveryScope='excludes search-recovery arbitration; use a dedicated recovery-enabled feeding audit';
+function requireLegacyArbitration(w:World):void {
+ check(w.searchRecovery===undefined,recoveryScope);
+}
 const sum=<T>(a:readonly T[],f:(v:T)=>number)=>a.reduce((n,v)=>n+f(v),0);
 const key=(p:Position)=>p.x+':'+p.y;
 const adjacent=(p:Position,q:Position)=>Math.abs(p.x-q.x)+Math.abs(p.y-q.y)===1;
@@ -44,7 +49,10 @@ function activity(w:World,o:ResolvedAction):ActivityOutcome{
 }
 type Calls={tick:number;feed?:FeedingReceipt|null;drink?:DrinkingReceipt|null;loss?:WaterTurnoverReceipt|null;biology?:ActivityOutcome;pending?:AdaptiveState};
 export function attachFeedingObserver(w:World){
- const c=w.consumption!,inv=w.physicalInventory!;
+ // Reject unsupported controller and physical scope before installing any wrappers.
+ requireLegacyArbitration(w);
+ feedingCapture(w);
+ const c=w.consumption!;
  const original={feed:c.feed,drink:c.drink,loss:c.advanceWaterTurnover,biology:c.advanceIndividual};
  const current=new Map<number,Calls>();
  const counts={feeds:0,rejectedFeeds:0,drinks:0,rejectedDrinks:0,positiveLoss:0,zeroLoss:0,rejectedLoss:0,biology:0,rejectedBiology:0,maxEnergyErrorJ:0};
@@ -113,12 +121,14 @@ function routeDistance(start:Position,target:Position,known:Map<string,string>){
   }
  }return Infinity;
 }
-export interface IntegratedFeedingConfig extends Omit<WorldOptions,'agentMode'|'resourceMode'|'feeding'>{
+export interface IntegratedFeedingConfig extends Omit<WorldOptions,'agentMode'|'resourceMode'|'feeding'|'searchRecovery'>{
  readonly seed:number;readonly ticks:number;readonly feeding:Exclude<WorldOptions['feeding'],false|undefined>;readonly adjacent?:boolean;
+ readonly searchRecovery?:false;
 }
 /** Complete ticks: independently reconstruct nutrition/water ledger across
  * interleaved unrelated transactions. Adjacent wrappers optional and costly. */
 export function auditFeedingWorld(w:World,ticks:number,adjacentCalls=false){
+ requireLegacyArbitration(w);
  check(w.tick===0&&w.agents.length===AGENT_COUNT&&w.feeding&&w.foodSources&&w.biology&&w.physicalInventory&&w.consumption&&w.enhancedTick&&w.resourceMode==='physical'&&w.agentMode==='motivated'&&Number.isSafeInteger(ticks)&&ticks>=0,'expected fresh full nutrition World');
  const c=w.consumption,inv=w.physicalInventory,food=w.foodSources,water=w.waterSources??[],cfg=w.feeding;
  const agents=[...w.agents].sort((a,b)=>a.id-b.id),tracks=new Map(agents.map(a=>[a.id,track(a)]));
@@ -268,6 +278,8 @@ export function auditFeedingWorld(w:World,ticks:number,adjacentCalls=false){
  meanCondition:sum(individuals,t=>t.finalBiology.condition)/agents.length,zeroCondition:individuals.filter(t=>t.finalBiology.condition===0).length,zeroConditionTicks:sum(individuals,t=>t.zeroConditionTicks),individuals,trace},finalSnapshot:snapshot(w)};
 }
 export function runIntegratedFeeding(input:IntegratedFeedingConfig){
+ // Runtime guard also covers JavaScript callers bypassing the static false-only type.
+ check(input.searchRecovery===undefined||input.searchRecovery===false,recoveryScope);
  const {seed,ticks,adjacent=false,...opts}=input;
  return auditFeedingWorld(createWorld(seed,{...opts,agentMode:'motivated',resourceMode:'physical',biology:opts.biology??true,eventCapacity:opts.eventCapacity??256}),ticks,adjacent);
 }
