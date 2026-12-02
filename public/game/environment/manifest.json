@@ -1,0 +1,930 @@
+{
+  "schemaVersion": 1,
+  "tileSize": 16,
+  "lighting": "north-west",
+  "assets": [
+    {
+      "id": "environment/grass-1",
+      "kind": "terrain",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "terrain-view",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/grass-2",
+      "kind": "terrain",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 16,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "terrain-view",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/grass-3",
+      "kind": "terrain",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 32,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "terrain-view",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/dirt-1",
+      "kind": "terrain",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 48,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "terrain-view",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/dirt-2",
+      "kind": "terrain",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 64,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "terrain-view",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/dirt-3",
+      "kind": "terrain",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 80,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "terrain-view",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/sand-1",
+      "kind": "terrain",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 96,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/sand-2",
+      "kind": "terrain",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 112,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/sand-3",
+      "kind": "terrain",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 0,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/stone-1",
+      "kind": "terrain",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 16,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/stone-2",
+      "kind": "terrain",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 32,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/stone-3",
+      "kind": "terrain",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 48,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/water-1",
+      "kind": "terrain",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 64,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "terrain-view",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/water-2",
+      "kind": "terrain",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 80,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "terrain-view",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/shore-north",
+      "kind": "shore",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 96,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/shore-east",
+      "kind": "shore",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 112,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/shore-south",
+      "kind": "shore",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 0,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/shore-west",
+      "kind": "shore",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 16,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/shore-north-east",
+      "kind": "shore",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 32,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/shore-south-east",
+      "kind": "shore",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 48,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/shore-south-west",
+      "kind": "shore",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 64,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/shore-north-west",
+      "kind": "shore",
+      "atlas": "terrain",
+      "path": "terrain.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 80,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/grass-32",
+      "kind": "comparison",
+      "atlas": "comparison",
+      "path": "comparison.png",
+      "width": 32,
+      "height": 32,
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/dirt-32",
+      "kind": "comparison",
+      "atlas": "comparison",
+      "path": "comparison.png",
+      "width": 32,
+      "height": 32,
+      "frame": {
+        "x": 32,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/sand-32",
+      "kind": "comparison",
+      "atlas": "comparison",
+      "path": "comparison.png",
+      "width": 32,
+      "height": 32,
+      "frame": {
+        "x": 64,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/stone-32",
+      "kind": "comparison",
+      "atlas": "comparison",
+      "path": "comparison.png",
+      "width": 32,
+      "height": 32,
+      "frame": {
+        "x": 96,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/oak",
+      "kind": "object",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 24,
+      "height": 32,
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 32
+      },
+      "anchor": {
+        "x": 12,
+        "y": 29
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/pine",
+      "kind": "object",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 24,
+      "height": 32,
+      "frame": {
+        "x": 32,
+        "y": 0,
+        "w": 24,
+        "h": 32
+      },
+      "anchor": {
+        "x": 12,
+        "y": 29
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/berry-bush",
+      "kind": "object",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 64,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 8,
+        "y": 13
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/fern",
+      "kind": "object",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 96,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 8,
+        "y": 13
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/wildflowers",
+      "kind": "object",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 128,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 8,
+        "y": 12
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/boulder",
+      "kind": "object",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 160,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 8,
+        "y": 13
+      },
+      "role": "entity-view",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/pebbles",
+      "kind": "object",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 0,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 8,
+        "y": 13
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/log-stack",
+      "kind": "object",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 32,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 8,
+        "y": 13
+      },
+      "role": "entity-view",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/stump",
+      "kind": "object",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 64,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 8,
+        "y": 13
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/hearth-cold",
+      "kind": "object",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 96,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 8,
+        "y": 13
+      },
+      "role": "entity-view",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/hearth-lit",
+      "kind": "object",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 128,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 8,
+        "y": 13
+      },
+      "role": "entity-view",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/structure-floor",
+      "kind": "structure",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 160,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 8,
+        "y": 15
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/structure-wall-horizontal",
+      "kind": "structure",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 0,
+        "y": 64,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 8,
+        "y": 15
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/structure-wall-vertical",
+      "kind": "structure",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 32,
+        "y": 64,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 8,
+        "y": 15
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/structure-wall-corner",
+      "kind": "structure",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 64,
+        "y": 64,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 8,
+        "y": 15
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/structure-doorway",
+      "kind": "structure",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 96,
+        "y": 64,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 8,
+        "y": 15
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "environment/structure-roof",
+      "kind": "structure",
+      "atlas": "objects",
+      "path": "objects.png",
+      "width": 16,
+      "height": 16,
+      "frame": {
+        "x": 128,
+        "y": 64,
+        "w": 16,
+        "h": 16
+      },
+      "anchor": {
+        "x": 8,
+        "y": 15
+      },
+      "role": "decorative",
+      "source": "src/game/environment/art.mjs",
+      "license": "CC0-1.0"
+    }
+  ],
+  "atlases": [
+    {
+      "id": "terrain",
+      "path": "terrain.png",
+      "width": 128,
+      "height": 48
+    },
+    {
+      "id": "comparison",
+      "path": "comparison.png",
+      "width": 128,
+      "height": 32
+    },
+    {
+      "id": "objects",
+      "path": "objects.png",
+      "width": 192,
+      "height": 96
+    }
+  ]
+}
