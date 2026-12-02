@@ -7,6 +7,8 @@ import type { ThermalContact } from '../thermal/index.js';
 import { referenceAccount, stageReferenceOxidation } from '../chemistry/physical-oxidation.js';
 import type { CarbonOxidationRequest, ReferenceChemistryConfig, ReferenceChemistryAccount,
   ReferenceOxidationStage } from '../chemistry/physical-oxidation.js';
+import { copyCoupledRequest, stageCoupledOxidation, verifyCoupledEndpoints } from '../chemistry/coupled-oxidation.js';
+import type { CoupledCarbonOxidationRequest, CoupledOxidationStage, WaterThermalMovement } from '../chemistry/coupled-oxidation.js';
 
 /** World-scoped monotonic ID. Owner IDs are caller-defined, namespaced strings. */
 export type SampleId = number;
@@ -44,6 +46,11 @@ export interface CarbonOxidationReceipt extends ReferenceOxidationStage {
   readonly retiredIds: readonly SampleId[];
   /** Diagnostic only: old absolute-zero cp bookkeeping changes with identity. */
   readonly legacySensibleEnergyChangeJ: number;
+}
+export interface CoupledCarbonOxidationReceipt extends CarbonOxidationReceipt, CoupledOxidationStage {
+  readonly thermalMovements: readonly WaterThermalMovement[];
+  readonly actualWaterHeatingJ: number;
+  readonly referenceEnergyResidualJ: number;
 }
 export interface HeatReceipt {
   readonly a: SampleId;
@@ -219,22 +226,7 @@ export class PhysicalInventory {
     const oxygen = this.get(q.oxygenSampleId);
     if (!graphite || !oxygen) throw new RangeError('Unknown or retired reactant');
     const stage = stageReferenceOxidation(q, account, graphite, oxygen);
-    const nextId = this.#nextSampleId;
-    integer(nextId + 1, 1);
-    const staged = new Map<SampleId, PersistentSample | null>();
-    const retiredIds: SampleId[] = [];
-    for (const m of stage.movements) {
-      const original = m.sampleId === graphite.sampleId ? graphite : oxygen;
-      if (m.remainingMassKg === 0) {
-        staged.set(m.sampleId, null);
-        retiredIds.push(m.sampleId);
-      } else {
-        staged.set(m.sampleId, record({ ...original, massKg: m.remainingMassKg }, m.sampleId));
-      }
-    }
-    const product = record({ ownerId: account.productOwnerId, materialId: 'carbon-dioxide',
-      phase: 'gas', temperatureC: 25, massKg: stage.productMassKg }, nextId);
-    staged.set(nextId, product);
+    const { nextId, staged, retiredIds, product } = this.#stageCarbonRecords(stage, graphite, oxygen);
     const before = pairEnergy(graphite, oxygen);
     let after = 0;
     for (const s of staged.values()) if (s) after += sensibleEnergyJ(s);
@@ -251,6 +243,73 @@ export class PhysicalInventory {
     this.#nextSampleId = nextId + 1;
     this.#referenceChemistry = stage.nextAccount;
     this.#revision = receipt.revision;
+    return receipt;
+  }
+
+  /** Shared touched-record staging, without publication or allocation side effects. */
+  #stageCarbonRecords(stage: ReferenceOxidationStage, graphite: PersistentSample, oxygen: PersistentSample) {
+    const nextId = this.#nextSampleId;
+    integer(nextId + 1, 1);
+    const staged = new Map<SampleId, PersistentSample | null>();
+    const retiredIds: SampleId[] = [];
+    for (const m of stage.movements) {
+      const original = m.sampleId === graphite.sampleId ? graphite : oxygen;
+      if (m.remainingMassKg === 0) {
+        staged.set(m.sampleId, null);
+        retiredIds.push(m.sampleId);
+      } else {
+        staged.set(m.sampleId, record({ ...original, massKg: m.remainingMassKg }, m.sampleId));
+      }
+    }
+    const product = record({ ownerId: account.productOwnerId, materialId: 'carbon-dioxide',
+      phase: 'gas', temperatureC: 25, massKg: stage.productMassKg }, nextId);
+    staged.set(nextId, product);
+    return { nextId, staged, retiredIds, product };
+  }
+
+  /** Explicit conditional constant-pressure reference reaction plus finite
+   * unchanged water samples. Only a valid Physics budget can publish heat. */
+  transformCarbonCoupled(request: CoupledCarbonOxidationRequest): CoupledCarbonOxidationReceipt {
+    const q=copyCoupledRequest(request);
+    integer(q.expectedRevision,0);
+    if(q.expectedRevision!==this.#revision) throw new RangeError('Stale inventory revision');
+    integer(this.#revision+1,0);
+    const account=this.#referenceChemistry;
+    if(!account || account.thermalOwnerId===undefined) throw new RangeError('Thermal coupling not enabled');
+    const read=(id:SampleId):PersistentSample=>{
+      integer(id,1);
+      const s=this.#samples.get(id);
+      if(!s) throw new RangeError('Unknown or retired coupling sample');
+      return s;
+    };
+    const graphite=read(q.graphiteSampleId),oxygen=read(q.oxygenSampleId);
+    const waters=q.thermalParticipants.map(p=>read(p.sampleId));
+    const stage=stageCoupledOxidation(q,account,graphite,oxygen,waters);
+    const {nextId,staged,retiredIds,product}=this.#stageCarbonRecords(stage,graphite,oxygen);
+    const heated=waters.map(w=>{
+      const p=stage.energyBudget.thermal.find(x=>x.id==='sample:'+w.sampleId);
+      if(!p) throw new RangeError('Missing validated thermal endpoint');
+      const h=record({...w,temperatureC:p.after.temperatureC},w.sampleId);
+      staged.set(w.sampleId,h);
+      return h;
+    });
+    const verification=verifyCoupledEndpoints(stage,account,graphite,oxygen,
+      staged.get(graphite.sampleId)??null,staged.get(oxygen.sampleId)??null,product,waters,heated);
+    let before=pairEnergy(graphite,oxygen),after=0;
+    for(const w of waters) before+=sensibleEnergyJ(w);
+    for(const s of staged.values()) if(s) after+=sensibleEnergyJ(s);
+    validateQuantity(before);validateQuantity(after);
+    const legacySensibleEnergyChangeJ=after-before;
+    if(!Number.isFinite(legacySensibleEnergyChangeJ)) throw new RangeError('Unrepresentable diagnostic energy');
+    const receipt=Object.freeze({...stage,...verification,revision:q.expectedRevision+1,product,
+      createdIds:Object.freeze([nextId]),retiredIds:Object.freeze(retiredIds),legacySensibleEnergyChangeJ});
+    if(this.#revision!==q.expectedRevision) throw new RangeError('Stale inventory revision');
+    // Same synchronous publication boundary; no caller callbacks or validation
+    // after publication begins. All temperatures and the sink commit together.
+    for(const [id,s] of staged) this.#publish(id,s);
+    this.#nextSampleId=nextId+1;
+    this.#referenceChemistry=stage.nextAccount;
+    this.#revision=receipt.revision;
     return receipt;
   }
 
