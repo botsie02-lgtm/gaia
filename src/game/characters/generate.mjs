@@ -60,7 +60,7 @@ function pixels(action,dir,i,variant){
  const sitting=action==="rest"||action==="sit"&&i>0;
  const bend=action==="pickup"&&i===1;
  const bob=sitting?4:bend?3:gait?(i%2===0?0:1):action==="idle"?i:0;
- const y=3+bob, t=10+bob;
+ const y=3+bob+((action==='rest'&&i===1)||(action==='sit'&&i===2)?1:0), t=10+bob;
  // Feet and trousers: all poses share the fixed ground contact baseline.
  if(sitting){rect(4,19,8,4,1);rect(5,19,6,2,10);rect(4,21,3,2,9);rect(9,21,3,2,9);}
  else if(side){const stride=gait?[2,0,-2,0][i]:0;rect(6-stride,17+bob,3,6-bob,1);rect(7+stride,17+bob,3,6-bob,1);rect(7-stride,18+bob,1,4-bob,10);rect(8+stride,18+bob,1,4-bob,11);rect(5-stride,22,4,1,1);rect(7+stride,22,4,1,1);}
@@ -86,10 +86,10 @@ function pixels(action,dir,i,variant){
  if(side){
    arm(5,t+1,Math.max(2,5-bob));
    if(raised){rect(9,t-1,4,3,1);rect(10,t-1,2,2,4);}
-   else if(reach){const xx=action==="throw"&&i===0?3:10;rect(xx,t+1,4,2,1);rect(xx+1,t+1,2,1,4);}
+   else if(reach){const xx=action==="throw"&&i===0?3:10;const ay=t+(action==='aim'&&i===0?2:1);rect(xx,ay,4,2,1);rect(xx+1,ay,2,1,4);}
    else if(bend){rect(10,17,3,5,1);rect(11,20,1,2,4);}
    else if(action==="carry"||action==="pickup"&&i>=2){rect(9,t+2,4,3,1);rect(10,t+2,2,2,4);}
-   else arm(9,t+1+(gait&&i%2?1:0),Math.max(2,5-bob));
+   else arm(9,t+1+(gait&&i%2||action==='throw'&&i===3?1:0),Math.max(2,5-bob));
  }else{
    const swing=gait&&action!=="carry"?[0,1,0,-1][i]:0;
    arm(2,t+1+swing,Math.max(2,5-bob));
