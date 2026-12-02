@@ -33,7 +33,14 @@ export const eligibleFromSnapshot=(inv,registered,protectedIds,threshold)=>{
 const sorted=rows=>[...rows].sort((a,b)=>a.sampleId-b.sampleId);
 const clone=x=>JSON.parse(JSON.stringify(x));
 const close=(x,y)=>assert.ok(Math.abs(x-y)<=Math.max(8*Number.MIN_VALUE,16*Number.EPSILON*Math.max(Math.abs(x),Math.abs(y))));
+function requireLegacySnapshot(inv){
+ assert.ok(inv&&inv.version===1&&Array.isArray(inv.samples)&&inv.referenceChemistry===undefined,
+  'Integrated maintenance audit requires legacy version-1 six-material inventory');
+ const materials=new Set(['wood','stone','water','charcoal','ash','sucrose']);
+ for(const s of inv.samples)assert.ok(materials.has(s.materialId)&&s.kind===undefined,'Unsupported material/solution in integrated maintenance scope');
+}
 export function totals(inv){
+ requireLegacySnapshot(inv);
  const mass={};let energy=0,correction=0;
  for(const s of inv.samples){mass[s.materialId]=(mass[s.materialId]??0)+s.massKg;
   const y=sensibleEnergyJ(s)-correction,t=energy+y;correction=(t-energy)-y;energy=t;}
@@ -44,6 +51,7 @@ const nonthermal=({temperatureC,...x})=>x;
 // Heat transactions currently contain one contact; verify independent energy and
 // all immutable fields, use observed temperatures, not a duplicate heat solver.
 export function reconcileTransaction(before,after,ops,r){
+ requireLegacySnapshot(before);requireLegacySnapshot(after);
  assert.equal(after.revision,before.revision+1);assert.equal(r.revision,after.revision);
  const map=new Map(before.samples.map(s=>[s.sampleId,s])),created=[],retired=[];
  const live=id=>{const s=map.get(id);assert.ok(s,'nonlive source '+id);return s;};
@@ -82,6 +90,7 @@ export function reconcileTransaction(before,after,ops,r){
 // Replay the finite captured transaction journal without invoking the inventory
 // authority. Heat outputs were observed at commit, not inferred from history.
 export function replayJournal(initial,transactions){
+ requireLegacySnapshot(initial);
  let current=initial;
  for(const t of transactions){
   assert.equal(t.rev,current.revision);if(t.failed)continue;
@@ -223,8 +232,8 @@ export function auditCompletedWorld(w,ticks,{failSecondBatch=false,protectAtTick
   }
  }finally{restore();}
  assert.equal(expectedFailure,failSecondBatch);
- const end=inv.snapshot();
- assert.deepEqual(replayJournal(initial,transactions),end);
+ const end=inv.snapshot(),reconstructed=replayJournal(initial,transactions);
+ assert.deepEqual(reconstructed,end);
  assert.equal(end.revision,initial.revision+transactions.filter(t=>!t.failed).length);
  const created=transactions.filter(t=>!t.failed).flatMap(t=>t.receipt.createdIds),dead=transactions.filter(t=>!t.failed).flatMap(t=>t.receipt.retiredIds);
  assert.equal(end.nextSampleId,initial.nextSampleId+created.length);
@@ -232,5 +241,5 @@ export function auditCompletedWorld(w,ticks,{failSecondBatch=false,protectAtTick
  // Retained historical records describe real past transfers, not live handles.
  const historicalRetired=[...historical].filter(id=>retired.has(id));
  for(const id of historicalRetired)assert.equal(inv.get(id),undefined);
- return {checks,skipped,phases,transactions,calls,archive,historicalRetired,maxErrorJ,expectedFailure,initial,final:end};
+ return {checks,skipped,phases,transactions,calls,archive,historicalRetired,maxErrorJ,expectedFailure,initial,final:end,reconstructed};
 }
