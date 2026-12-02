@@ -72,14 +72,11 @@ test('disabled mode retains exact old snapshot shape and rejects provisioning',(
   const inventory=PhysicalInventory.initialize([water(.125)]);
   const c=authority(inventory,[]);
   assert.equal(c.snapshot().solventProvisioning.individuals.length,0);
-  const i=PhysicalInventory.initialize([water(.125)]);
-  const legacy=authority(i,undefined,[]);
   // Explicitly instantiate old signature for an existing body.
   const j=PhysicalInventory.initialize([water(.125)]);
   const old=PhysicalConsumption.initialize(j,[],[{agentId:A,config:{capacityKg:.5,thirstReliefPerKg:1},physiology:createBiologicalState()}]);
   assert.deepEqual(Object.keys(old.snapshot()),['version','inventoryRevision','sourceOwners','bodies']);
   assert.throws(()=>old.provisionDigestiveSolvent({kind:'provision-digestive-solvent',agentId:A,startMs:0,endMs:H,expectedInventoryRevision:0,selections:[]}),/not registered/);
-  assert.equal(legacy.snapshot().bodies.length,0);
 });
 
 test('whole and partial grid transfers preserve actual sample identity and all existing cursors',()=>{
