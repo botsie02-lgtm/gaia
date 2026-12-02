@@ -36,20 +36,31 @@ export function semantic(w){
 }
 export function profile(options,ticks,policy,profiled=false){
  const w=make(options,policy),inv=w.physicalInventory,initial=totals(inv.snapshot()),archive=[...w.history.query()];
- const originalRun=WasteMaintenance.prototype.run,originalOwner=inv.forOwner,originalAppend=w.history.append;
+ const originalRun=WasteMaintenance.prototype.run,originalOwner=inv.forOwner,originalAppend=w.history.append,originalSnapshot=w.consumption.snapshot;
  let schedulerMs=0,preSchedulerLookupMs=0,preSchedulerLookups=0,wasteLookupMs=0,wasteLookups=0,
- historyMs=0,allAppendMs=0,combines=0,batches=0,calls=0,visits=0,checks=0,inScheduler=false,seenScheduler=false;
+ historyMs=0,allAppendMs=0,combines=0,batches=0,calls=0,visits=0,checks=0,inScheduler=false,seenScheduler=false,
+ inConsumptionSnapshot=false,controllerSnapshotMs=0,eligibilityWindowMs=0,eligibilityLookupMs=0,
+ eligibilityOwnersScanned=0,eligibilityFragmentsScanned=0,eligibilityStart=null;
+ const finishEligibility=()=>{if(eligibilityStart!==null){eligibilityWindowMs+=performance.now()-eligibilityStart;eligibilityStart=null;}};
  if(profiled){
   WasteMaintenance.prototype.run=function(q){
-   inScheduler=true;seenScheduler=true;let r;const t=performance.now();
+   finishEligibility();inScheduler=true;seenScheduler=true;let r;const t=performance.now();
    try{r=originalRun.call(this,q);}finally{schedulerMs+=performance.now()-t;inScheduler=false;}
    calls++;combines+=r.combinations;visits+=r.attempts.length;batches+=r.attempts.filter(a=>a.status==='committed').length;return r;
   };
+  w.consumption.snapshot=function(){
+   if(w.enhancedTick.phase!=='maintenance'||inScheduler||seenScheduler)return originalSnapshot.call(this);
+   inConsumptionSnapshot=true;const t=performance.now();
+   try{return originalSnapshot.call(this);}finally{controllerSnapshotMs+=performance.now()-t;inConsumptionSnapshot=false;}
+  };
   inv.forOwner=function(owner){
    if(w.enhancedTick.phase!=='maintenance'||inScheduler||seenScheduler)return originalOwner.call(this,owner);
-   const t=performance.now(),r=originalOwner.call(this,owner),ms=performance.now()-t;
+   const eligibleScan=!inConsumptionSnapshot&&owner.startsWith('waste-water:');
+   const t=performance.now();if(eligibleScan&&eligibilityStart===null)eligibilityStart=t;
+   const r=originalOwner.call(this,owner),ms=performance.now()-t;
    preSchedulerLookupMs+=ms;preSchedulerLookups++;
    if(owner.startsWith('waste-water:')){wasteLookupMs+=ms;wasteLookups++;}
+   if(eligibleScan){eligibilityLookupMs+=ms;eligibilityOwnersScanned++;eligibilityFragmentsScanned+=r.length;}
    return r;
   };
   w.history.append=function(q){
@@ -59,9 +70,9 @@ export function profile(options,ticks,policy,profiled=false){
   };
  }
  let totalMs;
- try{totalMs=time(()=>{for(let i=1;i<=ticks;i++){seenScheduler=false;stepWorld(w);
+ try{totalMs=time(()=>{for(let i=1;i<=ticks;i++){seenScheduler=false;stepWorld(w);if(profiled)finishEligibility();
   if(policy&&i%policy.cadenceTicks===0)checks++;
- }}).ms;}finally{if(profiled){delete inv.forOwner;delete w.history.append;WasteMaintenance.prototype.run=originalRun;}}
+ }}).ms;}finally{if(profiled){delete inv.forOwner;delete w.history.append;delete w.consumption.snapshot;WasteMaintenance.prototype.run=originalRun;}}
  const final=inv.snapshot(),end=totals(final);assert.deepEqual(end.mass,initial.mass);
  const energyErrorJ=Math.abs(end.energy-initial.energy);assert.ok(energyErrorJ<=1e-12*initial.energy);
  const text=snapshot(w),parsed=JSON.parse(text);
@@ -71,9 +82,11 @@ export function profile(options,ticks,policy,profiled=false){
  const gz=time(()=>gzipSync(text));assert.equal(gunzipSync(gz.value).toString(),text);
  const events=w.history.query();
  if(profiled)assert.deepEqual(events,archive.slice(-w.history.capacity));
+ if(profiled&&policy)assert.equal(eligibilityOwnersScanned,checks*w.agents.length);
  const storage=profiled?historyRepresentations(archive):null;
  const eventSummary=profiled?hash(JSON.stringify(archive.filter(e=>e.kind!=='inventory.waste_maintenance').map(e=>[e.tick,e.kind,e.actorId,e.targetId,e.details?.massKg,e.details?.sequence,e.details?.thirstRelief,e.details?.hungerRelief]))):null;
  return {ticks,profiled,totalMs,schedulerMs,preSchedulerLookupMs,preSchedulerLookups,wasteLookupMs,wasteLookups,historyMs,allAppendMs,
+  controllerSnapshotMs,eligibilityWindowMs,eligibilityLookupMs,eligibilityOwnersScanned,eligibilityFragmentsScanned,
   combines,batches,calls,visits,checks,serializationMs,invSerializationMs,historySerializationMs,
   samples:final.samples.length,waste:final.samples.filter(s=>s.ownerId.startsWith('waste-water:')).length,
   revision:final.revision,cursor:final.nextSampleId,bytes:Buffer.byteLength(text),inventoryBytes:bytes(parsed.physicalInventory),
