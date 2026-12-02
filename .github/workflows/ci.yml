@@ -21,4 +21,5 @@ jobs:
           node --check tests/integrated-maintenance-baseline.test.mjs
           node --check tests/integrated-maintenance-verification.test.mjs
       - run: npm test
+      - run: npm run typecheck
       - run: npm run build
