@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "sounds": [
+    {
+      "id": "audio/foot-grass",
+      "file": "foot-grass.wav",
+      "format": "WAV PCM16",
+      "sampleRateHz": 16000,
+      "channels": 1,
+      "durationSeconds": 0.32,
+      "loop": null,
+      "bus": "effects",
+      "label": "Soft grass step",
+      "usage": "prototype",
+      "provenance": {
+        "source": "Original GAIA procedural synthesis; no recordings or external assets",
+        "generator": "src/game/audio/generate.mjs",
+        "seed": 101,
+        "license": "Original contribution to GAIA; CC0-1.0"
+      }
+    },
+    {
+      "id": "audio/foot-dirt",
+      "file": "foot-dirt.wav",
+      "format": "WAV PCM16",
+      "sampleRateHz": 16000,
+      "channels": 1,
+      "durationSeconds": 0.28,
+      "loop": null,
+      "bus": "effects",
+      "label": "Dry dirt step",
+      "usage": "prototype",
+      "provenance": {
+        "source": "Original GAIA procedural synthesis; no recordings or external assets",
+        "generator": "src/game/audio/generate.mjs",
+        "seed": 102,
+        "license": "Original contribution to GAIA; CC0-1.0"
+      }
+    },
+    {
+      "id": "audio/stone-pickup",
+      "file": "stone-pickup.wav",
+      "format": "WAV PCM16",
+      "sampleRateHz": 16000,
+      "channels": 1,
+      "durationSeconds": 0.26,
+      "loop": null,
+      "bus": "effects",
+      "label": "Stone handling / harvest",
+      "usage": "resource.harvested (stone)",
+      "provenance": {
+        "source": "Original GAIA procedural synthesis; no recordings or external assets",
+        "generator": "src/game/audio/generate.mjs",
+        "seed": 103,
+        "license": "Original contribution to GAIA; CC0-1.0"
+      }
+    },
+    {
+      "id": "audio/stone-release",
+      "file": "stone-release.wav",
+      "format": "WAV PCM16",
+      "sampleRateHz": 16000,
+      "channels": 1,
+      "durationSeconds": 0.24,
+      "loop": null,
+      "bus": "effects",
+      "label": "Stone release",
+      "usage": "prototype",
+      "provenance": {
+        "source": "Original GAIA procedural synthesis; no recordings or external assets",
+        "generator": "src/game/audio/generate.mjs",
+        "seed": 104,
+        "license": "Original contribution to GAIA; CC0-1.0"
+      }
+    },
+    {
+      "id": "audio/stone-impact",
+      "file": "stone-impact.wav",
+      "format": "WAV PCM16",
+      "sampleRateHz": 16000,
+      "channels": 1,
+      "durationSeconds": 0.4,
+      "loop": null,
+      "bus": "effects",
+      "label": "Stone impact",
+      "usage": "prototype",
+      "provenance": {
+        "source": "Original GAIA procedural synthesis; no recordings or external assets",
+        "generator": "src/game/audio/generate.mjs",
+        "seed": 105,
+        "license": "Original contribution to GAIA; CC0-1.0"
+      }
+    },
+    {
+      "id": "audio/wood-harvest",
+      "file": "wood-harvest.wav",
+      "format": "WAV PCM16",
+      "sampleRateHz": 16000,
+      "channels": 1,
+      "durationSeconds": 0.38,
+      "loop": null,
+      "bus": "effects",
+      "label": "Wood gathering",
+      "usage": "resource.harvested (wood)",
+      "provenance": {
+        "source": "Original GAIA procedural synthesis; no recordings or external assets",
+        "generator": "src/game/audio/generate.mjs",
+        "seed": 106,
+        "license": "Original contribution to GAIA; CC0-1.0"
+      }
+    },
+    {
+      "id": "audio/stockpile-delivery",
+      "file": "stockpile-delivery.wav",
+      "format": "WAV PCM16",
+      "sampleRateHz": 16000,
+      "channels": 1,
+      "durationSeconds": 0.35,
+      "loop": null,
+      "bus": "effects",
+      "label": "Cargo set down",
+      "usage": "stockpile.delivered",
+      "provenance": {
+        "source": "Original GAIA procedural synthesis; no recordings or external assets",
+        "generator": "src/game/audio/generate.mjs",
+        "seed": 107,
+        "license": "Original contribution to GAIA; CC0-1.0"
+      }
+    },
+    {
+      "id": "audio/water",
+      "file": "water.wav",
+      "format": "WAV PCM16",
+      "sampleRateHz": 16000,
+      "channels": 1,
+      "durationSeconds": 2,
+      "loop": {
+        "startFrame": 0,
+        "endFrame": 32000
+      },
+      "bus": "ambience",
+      "label": "Flowing water",
+      "usage": "prototype",
+      "provenance": {
+        "source": "Original GAIA procedural synthesis; no recordings or external assets",
+        "generator": "src/game/audio/generate.mjs",
+        "seed": 108,
+        "license": "Original contribution to GAIA; CC0-1.0"
+      }
+    },
+    {
+      "id": "audio/wind",
+      "file": "wind.wav",
+      "format": "WAV PCM16",
+      "sampleRateHz": 16000,
+      "channels": 1,
+      "durationSeconds": 2,
+      "loop": {
+        "startFrame": 0,
+        "endFrame": 32000
+      },
+      "bus": "ambience",
+      "label": "Wind through grass",
+      "usage": "prototype",
+      "provenance": {
+        "source": "Original GAIA procedural synthesis; no recordings or external assets",
+        "generator": "src/game/audio/generate.mjs",
+        "seed": 109,
+        "license": "Original contribution to GAIA; CC0-1.0"
+      }
+    },
+    {
+      "id": "audio/rain",
+      "file": "rain.wav",
+      "format": "WAV PCM16",
+      "sampleRateHz": 16000,
+      "channels": 1,
+      "durationSeconds": 2,
+      "loop": {
+        "startFrame": 0,
+        "endFrame": 32000
+      },
+      "bus": "ambience",
+      "label": "Light rain",
+      "usage": "prototype",
+      "provenance": {
+        "source": "Original GAIA procedural synthesis; no recordings or external assets",
+        "generator": "src/game/audio/generate.mjs",
+        "seed": 110,
+        "license": "Original contribution to GAIA; CC0-1.0"
+      }
+    },
+    {
+      "id": "audio/fire",
+      "file": "fire.wav",
+      "format": "WAV PCM16",
+      "sampleRateHz": 16000,
+      "channels": 1,
+      "durationSeconds": 2,
+      "loop": {
+        "startFrame": 0,
+        "endFrame": 32000
+      },
+      "bus": "ambience",
+      "label": "Small fire crackle",
+      "usage": "prototype",
+      "provenance": {
+        "source": "Original GAIA procedural synthesis; no recordings or external assets",
+        "generator": "src/game/audio/generate.mjs",
+        "seed": 111,
+        "license": "Original contribution to GAIA; CC0-1.0"
+      }
+    }
+  ]
+}
