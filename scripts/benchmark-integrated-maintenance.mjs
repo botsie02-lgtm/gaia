@@ -35,7 +35,7 @@ export function semantic(w){
   deposits:w.deposits,structures:w.structures};
 }
 export function profile(options,ticks,policy,profiled=false){
- const w=make(options,policy),inv=w.physicalInventory,initial=totals(inv.snapshot()),archive=[];
+ const w=make(options,policy),inv=w.physicalInventory,initial=totals(inv.snapshot()),archive=[...w.history.query()];
  const originalRun=WasteMaintenance.prototype.run,originalOwner=inv.forOwner,originalAppend=w.history.append;
  let schedulerMs=0,preSchedulerLookupMs=0,preSchedulerLookups=0,wasteLookupMs=0,wasteLookups=0,
  historyMs=0,allAppendMs=0,combines=0,batches=0,calls=0,visits=0,checks=0,inScheduler=false,seenScheduler=false;
