@@ -79,7 +79,7 @@ export function reconcileTransaction(before,after,ops,r){
  assert.equal(after.nextSampleId,cursor);assert.deepEqual(after.samples,sorted(map.values()));
  return {created,retired};
 }
-export function auditCompletedWorld(w,ticks,{failSecondBatch=false,protectAtTick2=false}={}){
+// Replay the finite captured transaction journal without invoking the inventory\n// authority. Heat outputs were observed at commit, not inferred from history.\nexport function replayJournal(initial,transactions){\n let current=initial;\n for(const t of transactions){\n  assert.equal(t.rev,current.revision);if(t.failed)continue;\n  const map=new Map(current.samples.map(s=>[s.sampleId,s]));let cursor=current.nextSampleId;\n  const get=id=>{const s=map.get(id);assert.ok(s);return s;};\n  const allocate=s=>{map.set(cursor,{...s,sampleId:cursor});cursor++;};\n  for(const o of t.ops){\n   if(o.kind==='split'){const s=get(o.sampleId);map.set(s.sampleId,{...s,massKg:s.massKg-o.massKg});allocate({...s,massKg:o.massKg});}\n   else if(o.kind==='transfer'){const s=get(o.sampleId);assert.equal(s.ownerId,o.fromOwnerId);map.set(s.sampleId,{...s,ownerId:o.toOwnerId});}\n   else if(o.kind==='combine'){const a=get(o.a),b=get(o.b);map.delete(o.a);map.delete(o.b);allocate({...a,massKg:a.massKg+b.massKg});}\n   else if(o.kind==='heat'){for(const id of [o.a,o.b]){const s=t.heatOutputs.find(v=>v.sampleId===id);assert.ok(s);map.set(id,s);}}\n   else throw Error('Unsupported journal operation');\n  }\n  const next={...current,revision:current.revision+1,nextSampleId:cursor,samples:sorted(map.values())};\n  reconcileTransaction(current,next,t.ops,t.receipt);current=next;\n }\n return current;\n}\nexport function auditCompletedWorld(w,ticks,{failSecondBatch=false,protectAtTick2=false}={}){
  assert.equal(w.tick,0);assert.ok(w.wasteMaintenance&&w.waterTurnover&&w.physicalInventory&&w.consumption);
  const inv=w.physicalInventory,c=w.consumption,cfg=w.wasteMaintenance;
  const initial=inv.snapshot(),start=totals(initial),archive=[],transactions=[],calls=[],phases=[];
@@ -203,6 +203,7 @@ export function auditCompletedWorld(w,ticks,{failSecondBatch=false,protectAtTick
  }finally{restore();}
  assert.equal(expectedFailure,failSecondBatch);
  const end=inv.snapshot();
+ assert.deepEqual(replayJournal(initial,transactions),end);
  assert.equal(end.revision,initial.revision+transactions.filter(t=>!t.failed).length);
  const created=transactions.filter(t=>!t.failed).flatMap(t=>t.receipt.createdIds),dead=transactions.filter(t=>!t.failed).flatMap(t=>t.receipt.retiredIds);
  assert.equal(end.nextSampleId,initial.nextSampleId+created.length);
