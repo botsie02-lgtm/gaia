@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GAIA / Effects laboratory</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#182728;color:#e4e9df;font:15px system-ui,sans-serif}main{max-width:1100px;margin:auto;padding:24px}header{border-bottom:1px solid #57736a;padding-bottom:18px}h1{font-size:clamp(25px,4vw,40px);margin:8px 0}p{line-height:1.5;margin:8px 0;color:#b8c9be}.eyebrow{font:700 13px monospace;color:#f5d77b;letter-spacing:.12em}.controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px;padding:16px 0}label{display:flex;align-items:center;gap:8px}select,button{background:#263b37;color:#e4e9df;border:1px solid #729183;border-radius:4px;padding:8px;font:inherit}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #f5d77b;outline-offset:3px}canvas{display:block;width:100%;height:auto;image-rendering:pixelated;background:#182728;outline:1px solid #57736a}#status,#perf{font:13px monospace}footer{border-top:1px solid #57736a;margin-top:18px;padding-top:10px} @media(max-width:600px){main{padding:12px}.controls{gap:10px}}
+</style></head>
+<body><main>
+<header><div class="eyebrow">GAIA / GD-001 / VISUAL EFFECTS</div><h1>Effects laboratory</h1>
+<strong>PROTOTYPE — NOT SIMULATION</strong><p>Eight studies of natural motion, material interaction and unexplained visual phenomena. No water, heat, damage, trajectory or magical authority is created.</p></header>
+<section class="controls" aria-label="Effect settings">
+<label>Quality <select id="quality"><option>low</option><option selected>medium</option><option>high</option></select></label>
+<label>Density <input id="density" type="range" min="0" max="1" value="0.8" step="0.1"></label>
+<label><input id="reduced" type="checkbox"> Reduced motion</label>
+<button id="pause" type="button">Pause</button><button id="reset" type="button">Reset</button>
+</section>
+<canvas width="640" height="320" aria-label="Animated gallery of water, rain, dust, fire, smoke, stone, impact, lighting and abstract field studies">Canvas 2D is required for the animated gallery.</canvas>
+<p id="status">Starting gallery…</p><p id="perf">Collecting presentation timing…</p>
+<footer><p>Original procedural pixel marks · native Canvas 2D · presentation clock only. Stone arc and impact are deliberately separate studies; the field and distortion are aesthetic experiments, not spells or magic types.</p></footer>
+</main><script type="module" src="../../src/game/effects/gallery.mjs"></script></body></html>
