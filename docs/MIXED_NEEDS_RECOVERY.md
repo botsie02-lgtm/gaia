@@ -59,8 +59,8 @@ existing known target travel limits and source retry restrictions remain.
 During an actual shared survey pause, if no known resource opportunity
 exists and an urgent unknown search exists, release only the existing
 ordinary collection candidate's cargo-defer restriction, and only when
-its ordinary adaptive retry is not active. Use its base score (does not
-restore a penalty for a partial ordinary failure streak); real local
+its ordinary adaptive retry is not active. Use its base score minus the established bounded ordinary failure penalty;
+real local
 work/route evidence is still required. Rest and ordinary exploration
 compete. No cargo deletion or fabricated delivery. This is a bounded
 opportunity-cost adjustment; can increase cargo loading.
