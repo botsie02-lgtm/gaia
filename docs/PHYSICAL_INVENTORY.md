@@ -127,3 +127,19 @@ recovery is implemented.
 5. Save the registry snapshot, calibration and world tick together. Add
    replay and conservation tests spanning the whole migration. No current
    World behavior or prototype hearth fuel is changed by this module.
+
+
+## Isolated composite solution experiment (Sprint 010)
+
+The normal version-1 inventory and its pure-material operations are
+unchanged. See [ATOMIC_SUCROSE_DISSOLUTION.md](ATOMIC_SUCROSE_DISSOLUTION.md)
+for the explicitly enabled isolated experiment on PhysicalInventory.
+It has version-2 snapshots, one shared allocator/revision/owner index
+and a union of actual pure and composite records. A solution has two
+component masses, one temperature, and no duplicate total-mass holding.
+Its local dissolution energy reference is incompatible with the
+current global formation ledger; all legacy views and mutations reject
+this mode, including before the first solution. Use only the dedicated
+experiment views, snapshot/restore and atomic local dissolution method.
+No general solution transport, combining, thermal contact or conversion
+to legacy inventory is authorized.

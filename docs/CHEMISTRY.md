@@ -736,3 +736,17 @@ reaction kinetics, work/storage/free-energy and compartment authority
 remain separate unresolved integration requirements. No nutrient
 metadata double counting or implicit solvent/oxygen, no ATP efficiency
 assumption, no arbitrary replacement or temperature API.
+
+
+## Specialist Sprint 010 — isolated physical sucrose dissolution
+
+See [ATOMIC_SUCROSE_DISSOLUTION.md](ATOMIC_SUCROSE_DISSOLUTION.md) for the
+versioned composite record, isolated atomic inventory executor, actual
+finite warm-water heat source and independent conservation tests. The
+local direct dilute calorimetric reference (+6140 J/mol) remains
+incompatible with the global formation ledger (+2060 J/mol). The
+executor deliberately quarantines its entire inventory from global
+chemistry and all legacy projections; it does not enable dissolution
+in the existing coupled reaction path or any hydrolysis/metabolism.
+No reference reconciliation, solution-aware global energy planner or
+biological integration is implied.
