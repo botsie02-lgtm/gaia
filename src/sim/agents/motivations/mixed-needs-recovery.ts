@@ -123,7 +123,8 @@ export function decideMixedRecovery(input:MotivationInput,previous:MixedRecovery
     // adaptive rejection cooldown or a feasible urgent known resource route.
     const release=mixed&&t.pauseWork&&paused&&unknownUrgent&&!knownUrgent&&
       !bases.some(known)&&e.adjustment==='cargo-defer'&&e.blockedUntil===null&&b.score!==null;
-    return Object.freeze({...e,score:release?b.score:e.score===null?null:e.score+opportunityBonus+neglectBonus,
+    const workPenalty=Math.min(.24,.03*old.nextState.adaptive.evidence.find(v=>v.goal===e.goal)!.streak);
+    return Object.freeze({...e,score:release?b.score!-workPenalty:e.score===null?null:e.score+opportunityBonus+neglectBonus,
       opportunityBonus,neglectBonus,pauseWorkReleased:release});
   }));
   let selected=old.selectedGoal,reason=old.reason;
