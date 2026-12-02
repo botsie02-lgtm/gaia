@@ -48,8 +48,9 @@ test('session scoped dedupe consumes rejected and unsupported IDs without emissi
   assert.equal(m.ingest(event(3,{outcome:'pending'})),'ignored');
   assert.equal(m.ingest(event(4,{kind:'hearth.fuel_consumed'})),'unsupported');
   assert.equal(m.ingest(event(5,{kind:'magic.cast'})),'unsupported');
-  assert.equal(m.ingest(event(6,{worldSessionId:'s0'})),'invalid');
-  assert.equal(m.cursor,5);assert.equal(m.size,count);
+  assert.equal(m.ingest(event(6,{kind:{toString:null}})),'unsupported');
+  assert.equal(m.ingest(event(7,{worldSessionId:'s0'})),'invalid');
+  assert.equal(m.cursor,6);assert.equal(m.size,count);
 });
 test('gap clears effects, skips gap event and prevents replay of older IDs',()=>{
   const m=manager();m.ingest(event(1));
@@ -75,6 +76,7 @@ test('expired and malformed positioned events advance cursor without success eff
 test('invalid settings, clock, session and effect requests do not mutate state',()=>{
   const m=manager();m.emit('dust',p);const old=m.frame();
   assert.throws(()=>m.configure({quality:'ultra'}));
+  assert.throws(()=>m.configure({quality:['low']}));
   assert.throws(()=>m.configure({density:2}));
   assert.throws(()=>m.advance(-1));
   assert.throws(()=>m.reset(''));
