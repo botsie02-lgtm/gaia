@@ -4,6 +4,8 @@ import { PhysicalInventory } from '../.sim-test/inventory/index.js';
 import { PhysicalConsumption, SUCROSE_FOOD_PROFILE as F } from '../.sim-test/biology/consumption/index.js';
 import { createBiologicalState } from '../.sim-test/biology/index.js';
 import { sensibleEnergyJ } from '../.sim-test/thermal/index.js';
+import { captureConsumption, inspectConsumptionBoundary } from '../.sim-test/diagnostics/consumption-audit.js';
+import { captureNutrition, inspectNutritionBoundary } from '../.sim-test/diagnostics/nutrition-audit.js';
 import { SolventTransport, transportKgToNg as ng } from '../.sim-test/biology/metabolism/solvent-transport.js';
 import { CONSUMPTION_QUANTUM_NG as Q, MS_PER_HOUR as H } from '../.sim-test/biology/metabolism/compartments.js';
 
@@ -72,6 +74,19 @@ test('disabled mode retains exact old snapshot shape and rejects provisioning',(
   const inventory=PhysicalInventory.initialize([water(.125)]);
   const c=authority(inventory,[]);
   assert.equal(c.snapshot().solventProvisioning.individuals.length,0);
+  // An enabled registry is outside the legacy auditors' scope even if empty.
+  const state={inventory:inventory.snapshot(),consumption:c.snapshot()};
+  const legacyRegistry={owners:[{ownerId:'hub:1',role:'source'},{ownerId:bodyOwner,role:'body-water'},
+    {ownerId:'deposit:5',role:'other'},{ownerId:'digestive-food:2',role:'other'},{ownerId:'waste-water:10',role:'other'}]};
+  const nutritionRegistry={owners:[{ownerId:'hub:1',roles:['potable-source']},{ownerId:bodyOwner,roles:['body-water']},
+    {ownerId:'deposit:5',roles:['food-source']},{ownerId:'digestive-food:2',roles:['digestive-food']},
+    {ownerId:'waste-water:10',roles:['waste-water']}]};
+  const before=JSON.stringify(state);
+  assert.throws(()=>captureConsumption(inventory,c),/unsupported solvent provisioning boundary/);
+  assert.throws(()=>inspectConsumptionBoundary(state,legacyRegistry),/unsupported solvent provisioning boundary/);
+  assert.throws(()=>captureNutrition(inventory,c,nutritionRegistry),/unsupported solvent provisioning boundary/);
+  assert.throws(()=>inspectNutritionBoundary(state,nutritionRegistry),/unsupported solvent provisioning boundary/);
+  assert.equal(JSON.stringify({inventory:inventory.snapshot(),consumption:c.snapshot()}),before);
   // Explicitly instantiate old signature for an existing body.
   const j=PhysicalInventory.initialize([water(.125)]);
   const old=PhysicalConsumption.initialize(j,[],[{agentId:A,config:{capacityKg:.5,thirstReliefPerKg:1},physiology:createBiologicalState()}]);
