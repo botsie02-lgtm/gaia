@@ -26,7 +26,7 @@ export function fixtureView(p:Playback,mode:View['mode']):View {
   if(p.frame>=2)sightings.shift(); // bounded knowledge fixture: forgotten, not destroyed
   if(mode==='prototype')return knowledgeView({worldSessionId,tick,sequence:p.frame,observationTick:tick,self,sightings});
   const objects=[
-    object(31,'deposit','Wood deposit',12,8,quantity(2,'prototype units','wood')),
+    object(31,'deposit','Wood deposit',12,8,quantity(p.frame===0?3:2,'prototype units','wood')),
     object(32,'water-source','Water source',14,9,quantity(0,'kg','water')),
     object(41,'agent','Neutral agent',11,8,unknown('No cargo quantity supplied')),
     object(52,'structure','Hearth',10,6,unknown('No fuel quantity supplied')),
