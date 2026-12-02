@@ -5,6 +5,7 @@ import type { Goal } from '../agents/motivations/index.js';
 import { advanceBiology } from '../biology/index.js';
 import type { ActivityOutcome } from '../biology/index.js';
 export interface MotivatedAuditConfig extends Pick<WorldOptions,'biology'|'motivations'|'thermal'|'resourceMode'|'tickDurationSeconds'|'perceptionRange'|'memoryCapacity'> {
+  readonly wasteMaintenance?:false;
   readonly seed:number; readonly ticks:number; readonly agentCount?:number;
   /** This baseline auditor asserts no consumption or relief. */
   readonly drinking?:false;
@@ -15,6 +16,7 @@ const goals=()=>({'obtain-water':0,'obtain-food':0,rest:0,gather:0,explore:0});
 const actions=()=>({move:0,harvest:0,deliver:0,rest:0,idle:0,rejected:0});
 const check=(ok:unknown,message:string)=>{if(!ok)throw new Error('Motivated audit: '+message);};
 export function runMotivatedAudit(input:MotivatedAuditConfig) {
+  if(input.wasteMaintenance!==undefined&&input.wasteMaintenance!==false)throw new RangeError('Motivated audit excludes waste maintenance');
   if(input.drinking!==undefined&&input.drinking!==false)
     throw new RangeError('Motivated audit requires drinking-disabled scenarios');
   if((input.adaptive!==undefined&&input.adaptive!==false)||(input.waterTurnover!==undefined&&input.waterTurnover!==false))

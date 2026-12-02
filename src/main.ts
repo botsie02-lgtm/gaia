@@ -27,6 +27,9 @@ app.innerHTML = `
       <label><input id="drinking" type="checkbox" /> Finite drinking scenario</label>
       <label><input id="feeding" type="checkbox" /> Finite feeding scenario</label>
       <label><input id="turnover" type="checkbox" disabled /> Physical water turnover</label>
+      <label><input id="waste-maintenance" type="checkbox" disabled /> Isolated waste maintenance</label>
+      <label>Maintenance cadence (ticks) <input id="maintenance-cadence" type="number" min="1" step="1" value="4" /></label>
+      <label>Waste fragments threshold <input id="maintenance-threshold" type="number" min="2" step="1" value="4" /></label>
       <label>Loss (mg/hour) <input id="loss-rate" type="number" min="0" step="1" value="500000" /></label>
       <label><input id="adaptive" type="checkbox" /> Adaptive motivation</label>
       <label><input id="discovery" type="checkbox" /> Bounded resource discovery</label>
@@ -72,6 +75,9 @@ const durationSelect = get<HTMLSelectElement>('tick-duration');
 const drinkingSelect = get<HTMLInputElement>('drinking');
 const feedingSelect = get<HTMLInputElement>('feeding');
 const turnoverSelect = get<HTMLInputElement>('turnover');
+const maintenanceSelect=get<HTMLInputElement>('waste-maintenance');
+const maintenanceCadence=get<HTMLInputElement>('maintenance-cadence');
+const maintenanceThreshold=get<HTMLInputElement>('maintenance-threshold');
 const adaptiveSelect = get<HTMLInputElement>('adaptive');
 const discoverySelect = get<HTMLInputElement>('discovery');
 const recoverySelect = get<HTMLInputElement>('search-recovery');
@@ -80,6 +86,8 @@ const survivalOptions = () => ({
   adaptive:adaptiveSelect.checked,
   discovery:discoverySelect.checked,
   searchRecovery:recoverySelect.checked,
+  wasteMaintenance:maintenanceSelect.checked?{isolatedWaste:true as const,cadenceTicks:Number(maintenanceCadence.value),
+    minFragmentsPerOwner:Number(maintenanceThreshold.value),maxOwners:4,maxPairs:32,maxPairsPerOwner:8,protectedSampleIds:[]}:false as const,
   waterTurnover:turnoverSelect.checked?{lossMilligramsPerHour:Number(lossRate.value)}:false as const,
 });
 const drinkingOptions = () => drinkingSelect.checked ? {
@@ -233,6 +241,14 @@ function inspect(): void {
       lines.push('  Waste compartment '+s.wasteOwnerId+': '+world.consumption.wasteMassKg(s.wasteOwnerId)+' kg',
         '  Turnover through '+s.throughMs+' ms · fractional numerator '+s.carryNumerator,
         '  Last committed loss '+(r?.massKg??0)+' kg');
+      if(world.wasteMaintenanceState){
+        const m=world.wasteMaintenanceState;
+        lines.push('  Live waste fragments '+world.physicalInventory!.forOwner(s.wasteOwnerId).length,
+          '  Last maintenance '+(m.lastReceipt?.tick??'none')+' · '+(m.lastReceipt?.status??'not run'),
+          '  Last checked tick '+(m.lastCheckedTick??'none')+' · next owner after '+(m.cursor.lastOwnerId??'start'),
+          '  Latest retired IDs '+(m.lastReceipt?.retiredIds.join(', ')||'none')+' · new IDs '+(m.lastReceipt?.createdIds.join(', ')||'none'),
+          '  Historical loss receipts retain original sample IDs.');
+      }
     }
     if (agent.motivation && agent.goalState) {
       const m = agent.motivation;
@@ -310,6 +326,12 @@ function render(): void {
     ['Bounded resource discovery',world.discovery?'Enabled':'Disabled'],
     ['Geographic recovery',world.searchRecovery?'Enabled':'Disabled'],
     ['Water turnover',world.waterTurnover?world.waterTurnover.lossMilligramsPerHour+' mg/hour':'Disabled'],
+    ['Waste maintenance',world.wasteMaintenance?'Every '+world.wasteMaintenance.cadenceTicks+' ticks, threshold '+world.wasteMaintenance.minFragmentsPerOwner:'Disabled'],
+    ...(world.wasteMaintenanceState?[['Waste fragments',world.agents.reduce((n,a)=>n+world.physicalInventory!.forOwner(world.consumption!.getWaterTurnover(a.id).wasteOwnerId).length,0)],
+      ['Maintenance last check',world.wasteMaintenanceState.lastCheckedTick??'none'],
+      ['Maintenance last result',world.wasteMaintenanceState.lastReceipt?.status??'none'],
+      ['Latest combinations',world.wasteMaintenanceState.lastReceipt?.combinations??0],
+      ['Protected IDs',world.wasteMaintenanceState.protectedSampleIds.length]]:[]),
     ...(world.waterTurnover ? [['Waste water (kg)',world.agents.reduce((n,a)=>n+world.consumption!.wasteMassKg(world.consumption!.getWaterTurnover(a.id).wasteOwnerId),0)]]:[]),
     ...(world.enhancedTick ? [['Completed tick',world.enhancedTick.completedTick],['Tick status',world.enhancedTick.phase]]:[]),
     ['Biological needs', world.biology ? 'Enabled' : 'Disabled'],
@@ -372,6 +394,8 @@ function regenerate(): void {
   // The UI makes the required dependency visible rather than silently falling back.
   if(!drinkingSelect.checked)turnoverSelect.checked=false;
   turnoverSelect.disabled=!drinkingSelect.checked;
+  if(!turnoverSelect.checked)maintenanceSelect.checked=false;
+  maintenanceSelect.disabled=!turnoverSelect.checked;
   if(recoverySelect.checked){adaptiveSelect.checked=true;discoverySelect.checked=true;}
   adaptiveSelect.disabled=recoverySelect.checked;discoverySelect.disabled=recoverySelect.checked;
   if(adaptiveSelect.checked||discoverySelect.checked)policySelect.value='motivated';
@@ -401,6 +425,9 @@ biologySelect.addEventListener('change', regenerate);
 drinkingSelect.addEventListener('change', regenerate);
 feedingSelect.addEventListener('change',regenerate);
 turnoverSelect.addEventListener('change', regenerate);
+maintenanceSelect.addEventListener('change',regenerate);
+maintenanceCadence.addEventListener('change',regenerate);
+maintenanceThreshold.addEventListener('change',regenerate);
 adaptiveSelect.addEventListener('change', regenerate);
 discoverySelect.addEventListener('change', regenerate);
 recoverySelect.addEventListener('change', regenerate);

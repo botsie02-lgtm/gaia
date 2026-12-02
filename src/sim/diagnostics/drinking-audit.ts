@@ -77,6 +77,7 @@ function tracker(id:number) {
 /** Accepts only a fresh, complete drinking World. Controller fixtures may set
  * initial positions/energy before calling. No population removal or mutation. */
 export function auditDrinkingWorld(w:World,ticks:number) {
+  if(w.wasteMaintenance!==undefined)throw new RangeError('Drinking audit excludes waste maintenance');
   if(w.adaptive||w.waterTurnover) throw new RangeError('Retained-water audit excludes adaptive and turnover modes');
   if(!Number.isSafeInteger(ticks)||ticks<0||ticks>Math.floor(Number.MAX_SAFE_INTEGER/AGENT_COUNT)||
     w.tick!==0||w.agentMode!=='motivated'||!w.drinking||!w.consumption||!w.physicalInventory||
@@ -267,6 +268,7 @@ export function auditDrinkingWorld(w:World,ticks:number) {
     sources:sourceStats.map((s,i)=>({...s,finalKg:sources[i]!.availableKg})),agents,firstAgentTrace},finalSnapshot:snapshot(w)};
 }
 export function runDrinkingAudit(input:DrinkingAuditConfig) {
+  if(input.wasteMaintenance!==undefined&&input.wasteMaintenance!==false)throw new RangeError('Drinking audit excludes waste maintenance');
   if((input.adaptive!==undefined&&input.adaptive!==false)||(input.waterTurnover!==undefined&&input.waterTurnover!==false))
     throw new RangeError('Retained-water audit excludes adaptive and turnover modes');
   const {seed,ticks,...options}=input;

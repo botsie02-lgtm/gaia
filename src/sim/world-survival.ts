@@ -12,7 +12,7 @@ export interface WorldTurnoverOptions { readonly lossMilligramsPerHour: number }
 export interface WorldTurnoverConfig extends WorldTurnoverOptions { readonly tickDurationMs: number }
 export interface EnhancedTick {
   completedTick: number;
-  phase: 'ready' | 'planning' | 'action' | 'turnover' | 'biology' | 'feedback' | 'environment' | 'failed';
+  phase: 'ready' | 'planning' | 'action' | 'turnover' | 'biology' | 'feedback' | 'environment' | 'maintenance' | 'failed';
   agentId: number | null;
   failure?: Readonly<{ tick: number; phase: string; agentId: number | null }>;
 }

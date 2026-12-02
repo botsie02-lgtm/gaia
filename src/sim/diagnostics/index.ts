@@ -7,6 +7,7 @@ import { createPhysicalAudit } from './physical-audit.js';
 import { AGENT_COUNT, CARGO_LIMIT, createWorld, stepWorld, snapshot } from '../world.js';
 
 export interface DiagnosticConfig extends Pick<WorldOptions, 'resourceMode' | 'thermal' | 'kgPerUnit' | 'initialTemperatureC'> {
+  readonly wasteMaintenance?: false;
   readonly seed: number;
   readonly ticks: number;
   readonly agentMode?: AgentMode;
@@ -35,6 +36,7 @@ function tracker(id: number, tile: number) {
   };
 }
 export function runDiagnosticSession(input: DiagnosticConfig) {
+  if(input.wasteMaintenance!==undefined&&input.wasteMaintenance!==false)throw new RangeError('Diagnostics exclude waste maintenance');
   const config = {
     resourceMode: input.resourceMode === undefined ? 'legacy' : input.resourceMode,
     thermal: input.thermal === undefined ? false : input.thermal,
