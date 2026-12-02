@@ -26,6 +26,8 @@ import type { PhysicalConsumption } from './biology/consumption/index.js';
 import type { WorldFeedingOptions } from './world-feeding.js';
 import type { FoodProfile } from './biology/nutrition/index.js';
 import type { WorldDrinkingOptions } from './world-drinking.js';
+import type { SearchRecoveryState, SearchRecoveryFeedback, RecoveryTuning } from './agents/motivations/search-recovery.js';
+import type { RecoveryArbitration } from './world-search-recovery.js';
 import type { AdaptiveState, AdaptiveFeedback } from './agents/motivations/adaptive.js';
 import type { AdaptiveArbitration, EnhancedTick, WorldTurnoverConfig } from './world-survival.js';
 
@@ -56,8 +58,10 @@ export interface Agent extends Position {
   /** Sole retained commitment authority; absent outside motivated mode. */
   goalState?: GoalState;
   adaptiveState?: AdaptiveState;
+  recoveryState?: SearchRecoveryState;
+  recoveryArbitration?: RecoveryArbitration;
   adaptiveArbitration?: AdaptiveArbitration;
-  adaptiveFeedback?: AdaptiveFeedback;
+  adaptiveFeedback?: AdaptiveFeedback | SearchRecoveryFeedback;
   /** Latest pre-action arbitration evidence, not an additional commitment. */
   motivation?: MotivationEvaluation;
   /** Last completed tick, not an intention or direct executor call. */
@@ -104,6 +108,7 @@ export interface World {
   readonly waterTurnover?: WorldTurnoverConfig;
   readonly adaptive?: true;
   readonly discovery?: true;
+  readonly searchRecovery?: RecoveryTuning;
   readonly enhancedTick?: EnhancedTick;
   readonly waterSources?: readonly WaterSource[];
   readonly consumption?: PhysicalConsumption;

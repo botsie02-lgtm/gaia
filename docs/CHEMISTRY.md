@@ -357,3 +357,200 @@ tests/chemistry.test.mjs is extended for new IDs and H:0 only; all
 original carbon regressions remain. New tests independently audit
 C/H/O totals, mass and formation enthalpy from literal reference
 fixtures, not solely planner-reported totals.
+
+
+## Specialist Sprint 008 — privileged atomic reference oxidation
+
+This sprint adds one explicitly enabled physical transformation, not generic
+material replacement. The existing pure planner, carbon demonstration and
+aqueous carbohydrate equations remain unchanged. No World or physiology
+code executes chemistry. See [PHYSICAL_INVENTORY.md](PHYSICAL_INVENTORY.md)
+for the ordinary transaction contract.
+
+### Physical species and reference properties
+
+| Material ID | Species ID | Phase | Density (kg/m3) | cp (J/kg K) |
+| --- | --- | --- | ---: | ---: |
+| graphite | carbon-graphite | solid | 2260 | 710 |
+| oxygen | oxygen | gas | 1.291 | 918 |
+| carbon-dioxide | carbon-dioxide | gas | 1.775 | 844 |
+
+Graphite means ideal pure crystal, not heterogeneous wood or charcoal.
+Density is the rounded crystal density (not porous bulk density), see
+[AIST graphite crystal structure](https://unit.aist.go.jp/mmri/ja/organization/db-nomura/common/struc-coord/C%28Graphite%29-c.html)
+and [SA Geological Survey](https://energymining.sa.gov.au/industry/geological-survey/mesa-journal/previous-feature-articles/graphite_-_south_australian_potential).
+[NIST graphite condensed-phase data](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7782425&Mask=2&Units=CAL)
+lists DeSorbo and Tyler (1953) cp 2.038 cal/mol K at 298.15 K;
+convert with 4.184 J/cal and 0.012011 kg/mol and round.
+[NIST oxygen](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7782447&Mask=1)
+and [NIST carbon dioxide](https://webbook.nist.gov/cgi/cbook.cgi?ID=C124389&Mask=1)
+Shomate coefficients (Chase 1998) give approximately 29.38 and 37.13
+J/mol K at 298.15 K, divided by 0.031998 and 0.044009 kg/mol.
+Gas densities are calculated with the ideal gas approximation
+rho = p*M/(R*T), R = 8.314462618 J/mol K, at 100000 Pa, 298.15 K.
+All three entries are marked approximation: constant rounded cp and
+density around the reference state, not a general equation of state.
+The catalog still accepts fixed-phase temperatures without checking
+phase stability. The transformation itself requires exactly 25 C.
+Pressure, gas purity, contact and constant-pressure/isothermal boundary
+are declared by the privileged controller, not inferred or simulated.
+
+### Authorization, lifecycle and API
+
+Bootstrap one inventory with optional ReferenceChemistryConfig as its
+second initialize argument. It specifies distinct dedicated
+chemistry:<token> graphite, oxygen and product owner IDs, a fourth
+distinct chemistry:<token> heat account ID, referencePressurePa exactly
+100000, and finite positive capacityJ. The account starts at zero.
+Owner tokens are nonempty ASCII letters/digits/underscore/hyphen.
+Registration asserts these are authorized reference compartments; it does
+not prove external owner existence, physical accessibility, pressure,
+purity, or caller identity. No biological owner namespace is accepted.
+Only trusted controllers may initialize, restore or call the inventory;
+this is not hostile-code isolation or agent knowledge.
+
+Example (imports from inventory/index.js and chemistry/index.js):
+
+```ts
+const config = {
+  graphiteOwnerId: 'chemistry:graphite',
+  oxygenOwnerId: 'chemistry:oxygen',
+  productOwnerId: 'chemistry:products',
+  heatAccountId: 'chemistry:reference-heat',
+  referencePressurePa: 100000 as const,
+  capacityJ: 500000,
+};
+const inventory = PhysicalInventory.initialize([
+  { ownerId: config.graphiteOwnerId, materialId: 'graphite',
+    phase: 'solid', temperatureC: 25, massKg: .024022 },
+  { ownerId: config.oxygenOwnerId, materialId: 'oxygen',
+    phase: 'gas', temperatureC: 25, massKg: .031998 },
+], config);
+const receipt = inventory.transformCarbon({
+  kind: 'carbon-oxidation', expectedRevision: inventory.revision,
+  graphiteSampleId: 1, oxygenSampleId: 2,
+  graphiteOwnerId: config.graphiteOwnerId,
+  oxygenOwnerId: config.oxygenOwnerId,
+  productOwnerId: config.productOwnerId,
+  heatAccountId: config.heatAccountId, requestedExtentMol: 2,
+});
+```
+
+One explicit sample per reactant, one fixed reaction, one product.
+The dedicated method rejects absent authorization, stale revision,
+wrong owners/materials/phases, identical/unknown/retired IDs, nonreference
+temperature, invalid or unrepresentable quantities, exhausted IDs,
+insufficient heat-account capacity or unresolved energy/mass movement.
+It plans from actual masses converted with existing chemical molar
+masses and requests a positive extent capped by finite available
+reactants. There is no auto-supply or silent conversion of other fuels.
+Caller-supplied product or energy fields have no authority. The general
+transact union remains transfer/split/combine/heat only.
+
+Use the planner's consumed/produced amounts as a candidate, independently
+reconstruct representable input differences in kg, and verify C/H/O
+and total mass across reacted portions and entire touched sample
+boundary. Positive H is impossible in the three mapped pure materials.
+Reject rather than top up a short mass even by an ulp. No biology mass
+grid or rounding to whole quanta. Reconstruct reference heat from actual
+product mass / 0.044009 kg/mol * 393510 J/mol and compare with the plan.
+Stage new immutable remainder records with original IDs, retire exhausted
+inputs, validate positive new CO2 sample with monotonic ID. Use the same
+private owner-index publication primitive as ordinary transactions.
+Construct receipt and next account before publication; recheck revision.
+Publish touched samples, owner indexes, ID cursor, account and incremented
+revision synchronously, once, without external calls. A failed validation
+or allocation leaves all unchanged. Unrelated records retain identity.
+Receipt lists actual consumed/remainder masses, source owners and stable
+IDs, retired/created IDs, product, plan and next account; retain it for
+lineage. No permanent tombstones or unbounded receipt history.
+
+The version-1 inventory snapshot has an optional referenceChemistry
+field containing frozen configuration and receivedJ. Disabled snapshots
+retain exactly the previous shape. Restore validates field bounds, owner
+namespaces and that revision zero cannot have nonzero credit; reconstruct
+owner index from samples and continue deterministically. Restore is a
+trusted lifecycle operation, not authentication or history proof.
+Do not strip the field or restore an enabled save in older software.
+The account has no reset, debit, transfer, arbitrary credit or spend API.
+Only successful oxidation increases receivedJ. Ordinary transactions
+do not touch it. Persist account with samples/revision/cursor together.
+The controller must not concurrently expose the same inventory to
+untrusted mutations or multiple authorities.
+
+### Explicit reference-state energy boundary
+
+At 298.15 K, 100 kPa standard states, the existing reference reaction
+C(graphite) + O2(g) -> CO2(g) has signed delta H = -393510 J/mol.
+At constant pressure and temperature with only pressure-volume work,
+heat leaving the modeled reaction equals -delta H. The configured finite
+reference heat account is the explicit destination for that heat.
+It is an accounting sink for the assumed isothermal boundary, not a
+physical temperature reservoir, energy store available for work, or
+a claim that isothermal reaction kinetics/ignition can occur at 25 C.
+Reject when credit cannot fit the finite account or be represented.
+No endothermic reaction is executable; there is no general debit path.
+
+Use formation enthalpy at the reference plus sensible increments
+relative to 298.15 K, not the current thermal module's arbitrary
+absolute-zero baseline. Every transformed portion and product is at
+25 C; reference sensible increments are zero. Thus the reference
+formation enthalpy decrease and heat-account increase cancel.
+The existing sensibleEnergyJ uses mass * cp * absolute temperature,
+so changing species at the same temperature changes that quantity
+because cp and mass per species change. Report this legacy sensible
+diagnostic difference, not an extra debit or credit. To reconcile
+references subtract each species' mass*cp*298.15 from its legacy
+sensible number before combining with formation enthalpy. Do not add
+the reference heat credit to sensibleEnergyJ directly or count the
+baseline difference as additional heat. The new foundation does not
+prove conservation of a general closed physical energy system, actual
+pressure/volume, or thermal coupling; Physics' future energy authority
+must address these. There is no physical energy injection or temperature
+change, no grant of ATP/work/hunger relief.
+
+### Independent verification and integration boundary
+
+The oxygen-limited fixture has 0.024022 kg graphite (2 mol) and
+0.031998 kg oxygen (1 mol) plus unrelated wood. Request 2 mol extent;
+1 mol proceeds. Retain 0.012011 kg graphite at ID 1, retire oxygen ID 2,
+preserve wood ID 3, create 0.044009 kg CO2 at ID 4 and credit 393510 J.
+Revision advances once. Tests print GAIA_ATOMIC_OXIDATION from actual
+before/after snapshots and independently reconstruct kg, C/H/O atom moles,
+formation enthalpy and account. Tests also cover graphite limitation,
+both-input retirement, exact-capacity credit, stale revision, owner and
+phase/identity failures, allocator exhaustion, ordinary transfer, immutable
+receipts, restore and continuation, numerical limits, and disabled shape.
+
+Double precision with conservative 32 epsilon relative checks for
+actual mass/element/enthalpy balance, no absolute mass floor; movement
+resolution 1e-9 relative plus strict conservation of actual amounts.
+Positive subnormal quantities, nonfinite results, lost movement, credit
+overflow or an unresolved increment reject. Rounding may reject a
+mathematically valid reaction at extreme scales. This is not arbitrary
+precision or a global inventory sum guarantee. No multi-sample reaction
+selection or batching; staging O(1) per transformation apart from
+existing index operations.
+
+The six-material nutrition audit keeps its original cp pins, phases,
+owner roles, receipt/mass checks and report shape. Its catalog membership
+guard acknowledges exactly the three new identities, still rejects actual
+samples outside its original six-material set and enabled reference
+chemistry boundaries. The legacy five-material audit still rejects
+unsupported actual samples. No chemistry conservation claim from these
+audits; the new tests independently inspect physical reaction boundaries.
+Material regression expectations are extended only for new IDs/phases and
+graphite fuel potential. Coordinate with QA before integrating reaction
+audits into World.
+
+Future carbohydrate execution: retain separate dissolution, hydrolysis,
+absorption and oxidation. A physical sucrose crystal is not sucrose(aq).
+Need validated solvent/solute representation and dissolution enthalpy,
+concentration/phase properties, actual water and oxygen compartments,
+CO2 and water destinations, authorized sample selection and biological
+capacity/revision/sequence integration. Do not alias solid or pure liquid
+to aqueous species, invent gas supplies or round stoichiometric masses to
+1/1024 kg. Couple the future general Physics energy ledger (reference
+alignment, heat/work/pressure and transport), extend QA acceptance and
+resolve grid compatibility before enabling any actual digestion. No
+World, metabolic authority, kinetics or automatic reactions in this PR.
