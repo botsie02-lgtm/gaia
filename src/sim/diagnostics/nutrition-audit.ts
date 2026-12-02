@@ -25,7 +25,9 @@ const rate=(v:number,cap:number)=>Number.isFinite(v)&&v>=0&&Number.isFinite(v*ca
 function orderIds(a:readonly {agentId:number}[]){return a.every((x,i)=>safe(x.agentId,1)&&(!i||x.agentId>a[i-1]!.agentId));}
 export function inspectNutritionBoundary(state:ConsumptionBoundary,registry:NutritionOwnerRegistry){
  const {inventory:i,consumption:c}=state,n=c.nutrition,t=c.waterTurnover;
- check(eq(sorted(Object.keys(MATERIALS)),sorted(Object.keys(cp)))&&Object.entries(cp).every(([id,v])=>MATERIALS[id as keyof typeof cp].specificHeatJPerKgK===v),'unsupported catalog revision');
+ check(eq(sorted(Object.keys(MATERIALS)),sorted([...Object.keys(cp),'graphite','oxygen','carbon-dioxide']))&&Object.entries(cp).every(([id,v])=>MATERIALS[id as keyof typeof cp].specificHeatJPerKgK===v),'unsupported catalog revision');
+ // Additive chemistry catalog entries are not part of the six-material audit.
+ check(i.referenceChemistry===undefined,'unsupported reference chemistry boundary');
  check(i.version===1&&c.version===1&&safe(i.revision)&&safe(i.nextSampleId,1)&&i.revision===c.inventoryRevision,'revision/cursor');
  const roles=new Map<string,readonly NutritionOwnerRole[]>();
  for(const o of registry.owners){
@@ -78,7 +80,7 @@ export function inspectNutritionBoundary(state:ConsumptionBoundary,registry:Nutr
  const partition=(m:'sucrose'|'water',r:NutritionOwnerRole)=>sum(i.samples.filter(s=>s.materialId===m&&roles.get(s.ownerId)!.includes(r)).map(s=>s.massKg));
  const foodSourceKg=partition('sucrose','food-source'),digestiveKg=partition('sucrose','digestive-food'),potableKg=partition('water','potable-source'),
  bodyKg=partition('water','body-water'),wasteKg=partition('water','waste-water');
- return {massByMaterialKg,totalMassKg:sum(Object.values(massByMaterialKg)),sensibleEnergyJ:sum(i.samples.map(s=>s.massKg*cp[s.materialId]*(s.temperatureC+273.15))),
+ return {massByMaterialKg,totalMassKg:sum(Object.values(massByMaterialKg)),sensibleEnergyJ:sum(i.samples.map(s=>s.massKg*cp[s.materialId as keyof typeof cp]*(s.temperatureC+273.15))),
   foodSourceKg,digestiveKg,unrelatedSucroseKg:sum(i.samples.filter(s=>s.materialId==='sucrose'&&!roles.get(s.ownerId)!.some(r=>r==='food-source'||r==='digestive-food')).map(s=>s.massKg)),
   potableKg,bodyKg,wasteKg,unrelatedWaterKg:sum(i.samples.filter(s=>s.materialId==='water'&&!roles.get(s.ownerId)!.some(r=>r==='potable-source'||r==='body-water'||r==='waste-water')).map(s=>s.massKg)),
   grossReferenceJ:massByMaterialKg.sucrose*16490000,dietaryReferenceJ:massByMaterialKg.sucrose*16000000,samples:i.samples.length,revision:i.revision};

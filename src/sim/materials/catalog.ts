@@ -1,5 +1,5 @@
 /** Stable identifiers for the material subsystem, independent of legacy inventory units. */
-export type MaterialId = 'wood' | 'stone' | 'water' | 'charcoal' | 'ash' | 'sucrose';
+export type MaterialId = 'wood' | 'stone' | 'water' | 'charcoal' | 'ash' | 'sucrose' | 'graphite' | 'oxygen' | 'carbon-dioxide';
 export type MaterialPhase = 'solid' | 'liquid' | 'gas';
 
 export interface MaterialDefinition {
@@ -47,6 +47,21 @@ export const MATERIALS: Readonly<Record<MaterialId, MaterialDefinition>> = Objec
     id: 'ash', densityKgPerM3: 500, specificHeatJPerKgK: 800,
     phase: 'solid', combustible: false, dataQuality: 'approximation',
     dataNotes: 'Idealized loose mineral ash bulk density; composition and packing vary.',
+  }),
+  graphite: Object.freeze({
+    id: 'graphite', densityKgPerM3: 2260, specificHeatJPerKgK: 710,
+    phase: 'solid', combustible: true, dataQuality: 'approximation',
+    dataNotes: 'Pure crystalline graphite, rounded crystal density and cp near 298.15 K; not wood or charcoal. See CHEMISTRY.md.',
+  }),
+  oxygen: Object.freeze({
+    id: 'oxygen', densityKgPerM3: 1.291, specificHeatJPerKgK: 918,
+    phase: 'gas', combustible: false, dataQuality: 'approximation',
+    dataNotes: 'Pure O2 gas: ideal gas density at 298.15 K, 100 kPa; rounded reference cp, no equation of state. See CHEMISTRY.md.',
+  }),
+  'carbon-dioxide': Object.freeze({
+    id: 'carbon-dioxide', densityKgPerM3: 1.775, specificHeatJPerKgK: 844,
+    phase: 'gas', combustible: false, dataQuality: 'approximation',
+    dataNotes: 'Pure CO2 gas: ideal gas density at 298.15 K, 100 kPa; rounded reference cp, no equation of state. See CHEMISTRY.md.',
   }),
   sucrose: Object.freeze({
     id: 'sucrose', densityKgPerM3: 1600, specificHeatJPerKgK: 1240,
