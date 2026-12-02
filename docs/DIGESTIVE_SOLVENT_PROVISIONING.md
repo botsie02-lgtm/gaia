@@ -228,3 +228,36 @@ explicitly, record committed receipts only and preserve fail-stop tick
 completion. Existing auditors are not sufficient evidence for this
 new boundary. No changes to Physics, World, inventory internals, chemical
 execution, or existing tests.
+
+## Sprint 010 finalisation and audit scope
+
+The common test fixture supplies all four required biological scores
+(hunger .75, thirst .75, fatigue .25, condition .875). Passing a partial
+object to createBiologicalState is invalid; production validation is
+unchanged. The new fixture explicitly tests unchanged legacy physiology
+through provisioning and transport.
+
+The merged ATOMIC_SUCROSE_DISSOLUTION.md experiment uses a quarantined
+version-2 inventory mode, separate solution:* owners and a local direct
+calorimetric heat convention (+6140 J/mol). Legacy get/forOwner/snapshot/
+transact reject that mode. Provisioning continues to use the normal
+version-1 physical inventory only. No isolated experiment inventory is
+connected to a biological authority and no dissolution is invoked.
+CONSISTENT_SOLUTION_THERMOCHEMISTRY.md proposes a distinct candidate
++5850 J/mol dilute reference; neither this candidate nor the existing
++2060 J/mol formation difference is interchangeable with the isolated
+experiment. Mixed-sugar finite hydrolysis energy remains unsupported.
+Provisioned solvent is still pure liquid water, not a solution.
+
+Legacy consumption and nutrition boundary observers could otherwise
+accept the new registry or categorize solvent owners as unrelated
+holdings while applying only the original body-water capacity rule.
+They now fail closed on the presence of solventProvisioning, even an
+empty enabled registry. Turnover and integrated feeding observers inherit
+this rejection through their existing boundary checks. No reconstruction
+algorithm, tolerance, legacy report or supported configuration changes.
+Provisioning-specific conservation tests remain independent of those
+observers. The isolated inventory already rejects legacy snapshots
+before the auditors can see partial matter records. A future dedicated
+biological solution/transport auditor must include all actual solvent
+components, combined water capacity and committed stage lineage.
