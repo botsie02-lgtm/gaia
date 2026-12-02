@@ -7,6 +7,10 @@ import type { ThermalContact } from '../thermal/index.js';
 import { referenceAccount, stageReferenceOxidation } from '../chemistry/physical-oxidation.js';
 import type { CarbonOxidationRequest, ReferenceChemistryConfig, ReferenceChemistryAccount,
   ReferenceOxidationStage } from '../chemistry/physical-oxidation.js';
+import { copyDissolutionRequest, exactFields, isSolutionSample, productMassNg, solutionExperimentConfig,
+  solutionRecord, stageLocalDissolution, validateExperimentPure, verifyLocalEndpoints } from '../chemistry/physical-dissolution.js';
+import type { AtomicDissolutionRequest, ExperimentSample, PersistentSolutionSample, SolutionExperimentConfig,
+  SolutionExperimentSnapshot, LocalDissolutionStage } from '../chemistry/physical-dissolution.js';
 import { copyCoupledRequest, stageCoupledOxidation, verifyCoupledEndpoints } from '../chemistry/coupled-oxidation.js';
 import type { CoupledCarbonOxidationRequest, CoupledOxidationStage, WaterThermalMovement } from '../chemistry/coupled-oxidation.js';
 
@@ -51,6 +55,20 @@ export interface CoupledCarbonOxidationReceipt extends CarbonOxidationReceipt, C
   readonly thermalMovements: readonly WaterThermalMovement[];
   readonly actualWaterHeatingJ: number;
   readonly referenceEnergyResidualJ: number;
+}
+export interface AtomicDissolutionReceipt extends LocalDissolutionStage {
+  readonly revision: number;
+  readonly crystalBefore: PersistentSample;
+  readonly crystalAfter: PersistentSample | null;
+  readonly solventBefore: PersistentSample;
+  readonly heatBefore: PersistentSample;
+  readonly heatAfter: PersistentSample;
+  readonly createdIds: readonly SampleId[];
+  readonly retiredIds: readonly SampleId[];
+  readonly actualHeatLossJ: number;
+  readonly actualDemandJ: number;
+  readonly localEnergyResidualJ: number;
+  readonly componentResidualNg: Readonly<{sucrose:number;water:number}>;
 }
 export interface HeatReceipt {
   readonly a: SampleId;
@@ -114,6 +132,8 @@ export class PhysicalInventory {
   #nextSampleId = 1;
   #revision = 0;
   #referenceChemistry?: ReferenceChemistryAccount;
+  #solutionConfig?: SolutionExperimentConfig;
+  #solutions = new Map<SampleId, PersistentSolutionSample>();
   private constructor() {}
 
   /** Publish validated final records only, after the entire transaction stages.
@@ -151,6 +171,117 @@ export class PhysicalInventory {
       store.#nextSampleId++;
     }
     return store;
+  }
+
+  /** Trusted isolated laboratory bootstrap. Uses the same ID allocator,
+   * owner index and revision authority, but never exposes a legacy projection. */
+  static initializeSolutionExperiment(samples: readonly OwnedMaterial[], config: SolutionExperimentConfig): PhysicalInventory {
+    if(!Array.isArray(samples)) throw new TypeError('Expected actual pure samples');
+    const c=solutionExperimentConfig(config);
+    const store=new PhysicalInventory();
+    store.#solutionConfig=c;
+    for(const input of samples) {
+      exactFields(input,['ownerId','materialId','phase','massKg','temperatureC']);
+      const s=record(input,store.#nextSampleId);
+      validateExperimentPure(s,c);
+      integer(store.#nextSampleId+1,1);
+      store.#publish(s.sampleId,s);
+      store.#nextSampleId++;
+    }
+    return store;
+  }
+
+  /** Trusted versioned restore; legacy restore rejects this entire schema. */
+  static restoreSolutionExperiment(snapshot: SolutionExperimentSnapshot): PhysicalInventory {
+    exactFields(snapshot,['version','kind','revision','nextSampleId','config','samples']);
+    if(snapshot.version!==2||snapshot.kind!=='isolated-sucrose-dissolution'||!Array.isArray(snapshot.samples))
+      throw new TypeError('Invalid solution experiment snapshot');
+    integer(snapshot.revision,0);integer(snapshot.nextSampleId,1);
+    const store=new PhysicalInventory(),c=solutionExperimentConfig(snapshot.config);
+    store.#solutionConfig=c;
+    for(const input of snapshot.samples) {
+      if(!input||typeof input!=='object') throw new TypeError('Invalid experiment sample');
+      integer(input.sampleId,1);
+      if(input.sampleId>=snapshot.nextSampleId||store.#samples.has(input.sampleId)||store.#solutions.has(input.sampleId))
+        throw new RangeError('Duplicate or unallocated experiment sample ID');
+      if(isSolutionSample(input)) store.#publishSolution(solutionRecord(input,c));
+      else {
+        exactFields(input,['sampleId','ownerId','materialId','phase','massKg','temperatureC']);
+        const s=record(input,input.sampleId);
+        validateExperimentPure(s,c);
+        store.#publish(s.sampleId,s);
+      }
+    }
+    if(store.#solutions.size!==snapshot.revision) throw new RangeError('Invalid isolated solution history count');
+    productMassNg(store.forExperimentOwner(c.productOwnerId),c);
+    store.#revision=snapshot.revision;store.#nextSampleId=snapshot.nextSampleId;
+    return store;
+  }
+
+  #publishSolution(s: PersistentSolutionSample): void {
+    this.#solutions.set(s.sampleId,s);
+    let ids=this.#ownerSamples.get(s.ownerId);
+    if(!ids) {ids=new Set<SampleId>();this.#ownerSamples.set(s.ownerId,ids);}
+    ids.add(s.sampleId);
+  }
+  #requireLegacy(): void {
+    if(this.#solutionConfig) throw new RangeError('Unsupported legacy operation on isolated solution experiment');
+  }
+  #requireExperiment(): SolutionExperimentConfig {
+    if(!this.#solutionConfig) throw new RangeError('Isolated solution experiment not enabled');
+    return this.#solutionConfig;
+  }
+  getExperimentSample(sampleId: SampleId): ExperimentSample | undefined {
+    this.#requireExperiment();
+    integer(sampleId,1);
+    return this.#samples.get(sampleId)??this.#solutions.get(sampleId);
+  }
+  forExperimentOwner(ownerId: OwnerId): readonly ExperimentSample[] {
+    this.#requireExperiment();
+    owner(ownerId);
+    const ids=this.#ownerSamples.get(ownerId);
+    return Object.freeze(ids?[...ids].sort((a,b)=>a-b)
+      .map(id=>(this.#samples.get(id)??this.#solutions.get(id))!):[]);
+  }
+  solutionSnapshot(): SolutionExperimentSnapshot {
+    const config=this.#requireExperiment();
+    return Object.freeze({version:2,kind:'isolated-sucrose-dissolution',revision:this.#revision,
+      nextSampleId:this.#nextSampleId,config,
+      samples:Object.freeze([...this.#samples.values(),...this.#solutions.values()].sort((a,b)=>a.sampleId-b.sampleId))});
+  }
+
+  /** One conditional local calorimetric experiment: actual warm water pays
+   * the direct dilute dissolution demand. No global formation-enthalpy coupling. */
+  dissolveSucroseLocal(request: AtomicDissolutionRequest): AtomicDissolutionReceipt {
+    const config=this.#requireExperiment(),q=copyDissolutionRequest(request);
+    integer(q.expectedRevision,0);
+    if(q.expectedRevision!==this.#revision) throw new RangeError('Stale inventory revision');
+    integer(this.#revision+1,0);
+    const read=(id:SampleId):PersistentSample=>{
+      const s=this.#samples.get(id);
+      if(!s) throw new RangeError('Missing or unsupported pure participant');
+      return s;
+    };
+    const crystal=read(q.crystalSampleId),solvent=read(q.solventSampleId),heat=read(q.heatSampleId);
+    const occupiedNg=productMassNg(this.forExperimentOwner(config.productOwnerId),config);
+    const nextId=this.#nextSampleId;
+    integer(nextId+1,1);
+    const stage=stageLocalDissolution(q,config,crystal,solvent,heat,occupiedNg,nextId);
+    const remaining=stage.remainingKg===0?null:record({...crystal,massKg:stage.remainingKg},crystal.sampleId);
+    const cooled=record({...heat,temperatureC:stage.finalHeatTemperatureC},heat.sampleId);
+    const verification=verifyLocalEndpoints(stage,crystal,solvent,heat,remaining,cooled,stage.solution);
+    const retiredIds=Object.freeze(remaining?[solvent.sampleId]:[crystal.sampleId,solvent.sampleId]);
+    const receipt=Object.freeze({...stage,...verification,revision:q.expectedRevision+1,
+      crystalBefore:crystal,crystalAfter:remaining,solventBefore:solvent,heatBefore:heat,heatAfter:cooled,
+      createdIds:Object.freeze([nextId]),retiredIds});
+    if(this.#revision!==q.expectedRevision) throw new RangeError('Stale inventory revision');
+    // No failure-capable validation or external callback after publication begins.
+    this.#publish(crystal.sampleId,remaining);
+    this.#publish(solvent.sampleId,null);
+    this.#publish(heat.sampleId,cooled);
+    this.#publishSolution(stage.solution);
+    this.#nextSampleId=nextId+1;this.#revision=receipt.revision;
+    return receipt;
   }
 
   /** One-time migration of explicitly calibrated, positive legacy quantities. */
@@ -193,16 +324,19 @@ export class PhysicalInventory {
   /** Read-only allocation cursor for revision-checked transaction planning. */
   get nextSampleId(): SampleId { return this.#nextSampleId; }
   get(sampleId: SampleId): PersistentSample | undefined {
+    this.#requireLegacy();
     integer(sampleId, 1);
     return this.#samples.get(sampleId);
   }
   forOwner(ownerId: OwnerId): readonly PersistentSample[] {
+    this.#requireLegacy();
     owner(ownerId);
     const ids = this.#ownerSamples.get(ownerId);
     return Object.freeze(ids ? [...ids].sort((a, b) => a - b)
       .map(id => this.#samples.get(id)!) : []);
   }
   snapshot(): InventorySnapshot {
+    this.#requireLegacy();
     return Object.freeze({
       version: 1, revision: this.#revision, nextSampleId: this.#nextSampleId,
       samples: Object.freeze([...this.#samples.values()].sort((a, b) => a.sampleId - b.sampleId)),
@@ -214,6 +348,7 @@ export class PhysicalInventory {
    * purity, actual access, isothermal/standard-pressure boundaries and owner
    * authority. No callbacks, generic replacement, or external energy setter. */
   transformCarbon(request: CarbonOxidationRequest): CarbonOxidationReceipt {
+    this.#requireLegacy();
     if (!request || typeof request !== 'object') throw new TypeError('Expected carbon oxidation request');
     // Detach primitive inputs before reading the store or building a stage.
     const q = { ...request };
@@ -270,6 +405,7 @@ export class PhysicalInventory {
   /** Explicit conditional constant-pressure reference reaction plus finite
    * unchanged water samples. Only a valid Physics budget can publish heat. */
   transformCarbonCoupled(request: CoupledCarbonOxidationRequest): CoupledCarbonOxidationReceipt {
+    this.#requireLegacy();
     const q=copyCoupledRequest(request);
     integer(q.expectedRevision,0);
     if(q.expectedRevision!==this.#revision) throw new RangeError('Stale inventory revision');
@@ -317,6 +453,7 @@ export class PhysicalInventory {
    * changes neither records, revision nor allocation cursor. A successful call
    * advances revision once, even for a valid no-op heat contact. */
   transact(expectedRevision: number, operations: readonly InventoryOperation[]): InventoryReceipt {
+    this.#requireLegacy();
     integer(expectedRevision, 0);
     if (expectedRevision !== this.#revision) throw new RangeError('Stale inventory revision');
     integer(this.#revision + 1, 0);
