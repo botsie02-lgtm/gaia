@@ -137,3 +137,142 @@ test('Sprint010 full World baseline and missed known-resource opportunities',()=
   console.log('GAIA_MIXED_FULL '+JSON.stringify({label,mode,...r,...obs.report()}));
  }
 });
+
+import {completeAgentTick} from '../.sim-test/world-biology.js';
+import {observeAgent} from '../.sim-test/perception/index.js';
+import {createMixedRecoveryState,decideMixedRecovery,resolveMixedRecoveryFeedback,restoreMixedRecoveryState,createMixedTuning} from '../.sim-test/agents/motivations/mixed-needs-recovery.js';
+const inputFor=(w,a)=>{
+ const observation=observeAgent(w,a.id,{range:w.perceptionRange});a.observation=observation;
+ return {observation,memory:a.memory.update(observation),own:{energy:a.energy,resting:a.resting,cargo:{...a.cargo}},
+ biology:a.biology,biologyConfig:w.biology.config,policy:{width:w.width,height:w.height,cargoLimit:3},
+ ...(w.drinking?{drinking:individualDrinking(w,a)}:{}),...(w.feeding?{feeding:individualFeeding(w,a)}:{})};
+};
+const project=(a,action,o)=>{
+ assert.equal(o.agentId,a.id);assert.equal(o.requested,action.kind);
+ if(o.feeding){assert.equal(action.kind,'feed');assert.equal(o.feeding.agentId,a.id);assert.equal(o.feeding.sourceOwnerId,'deposit:'+action.targetId);assert.equal(o.feeding.sequence,action.sequence);assert.equal(o.feeding.foodProfileId,action.foodProfileId);}
+ if(o.drinking){assert.equal(action.kind,'drink');assert.equal(o.drinking.agentId,a.id);assert.equal(o.drinking.sourceOwnerId,'deposit:'+action.targetId);assert.equal(o.drinking.sequence,action.sequence);}
+ return {agentId:a.id,tick:o.tick,requested:o.requested,actual:o.kind,status:o.status,
+ ...(o.feeding?{feed:{targetId:action.targetId,sequence:o.feeding.sequence,relief:o.feeding.hungerRelief}}:{}),
+ ...(o.drinking?{drink:{targetId:action.targetId,sequence:o.drinking.sequence,relief:o.drinking.thirstRelief}}:{}),
+ ...(o.kind==='move'?{movedTo:{x:a.x,y:a.y}}:{})};
+};
+function controller(c,mode,options={}){
+ const w=make(c,{adaptive:false,discovery:false,searchRecovery:false,thermal:false,waterTurnover:false});
+ const useMixed=mode==='M',states=w.agents.map(a=>useMixed?createMixedRecoveryState(a.id):createSearchRecoveryState(a.id));
+ const ds=w.agents.map(a=>createDiscoveryState(a.id,w)),obs=observer(w);
+ const r=measure(w,c.ticks,()=>{
+  w.tick++;
+  const plans=w.agents.map((a,i)=>{
+   const input=inputFor(w,a);ds[i]=observeDiscovery(ds[i],input.observation);
+   const p=useMixed?decideMixedRecovery(input,states[i],ds[i],{},{},options):decideSearchRecovery(input,states[i],ds[i]);
+   if(useMixed){
+    if(input.feeding&&input.feeding.freeCapacityKg<input.feeding.doseKg)assert.notEqual(p.selectedGoal,'obtain-food');
+    if(input.drinking&&input.drinking.freeCapacityKg<input.drinking.doseKg)assert.notEqual(p.selectedGoal,'obtain-water');
+   }
+   ds[i]=p.discoveryState;return p;
+  });
+  for(const [i,a] of w.agents.entries()){
+   const p=plans[i],f=w.feeding?w.consumption.getNutrition(a.id).lastFeedingSequence:null,
+    d=w.drinking?w.consumption.getBody(a.id).lastSequence:null;
+   a.decision=p.decision;const o=executeAgentAction(w,a,p.decision.action);completeAgentTick(w,a,o);
+   const feedback=project(a,p.decision.action,o);
+   states[i]=useMixed?resolveMixedRecoveryFeedback(p.nextState,feedback):resolveSearchRecoveryFeedback(p.nextState,feedback);
+   if(f!==null)assert.equal(w.consumption.getNutrition(a.id).lastFeedingSequence,f+Number(o.kind==='feed'));
+   if(d!==null)assert.equal(w.consumption.getBody(a.id).lastSequence,d+Number(o.kind==='drink'));
+  }
+  w.deposits=w.deposits.filter(d=>d.amount>0);obs.step(plans);return plans;
+ });
+ return {...r,...obs.report(),digest:createHash('sha256').update(JSON.stringify({world:snapshot(w),states,ds})).digest('hex')};
+}
+function near(seed){const w=createWorld(seed);return {x:w.agents[0].x,y:w.agents[0].y};}
+function additional(){
+ const out=[];
+ for(const seed of [7,12345,99,2026,31415]){
+  const p=near(seed),far=distant(seed,20);
+  const base={...mixed,seed,ticks:200,feeding:{...food,sources:[{...food.sources[0],...p}]},
+   drinking:{...water,sources:[far]}};
+  out.push(['separated-'+seed,base]);
+  if(seed===99||seed===31415)out.push(['reversed-'+seed,{...base,feeding:{...food,sources:[{...food.sources[0],x:far.x,y:far.y}]},drinking:{...water,sources:[{...water.sources[0],...p}]}}]);
+  if(seed===7)out.push(['distant-both-'+seed,{...base,feeding:{...food,sources:[{...food.sources[0],x:far.x,y:far.y}]}}]);
+ }
+ const p=near(42);
+ out.push(['finite',{...mixed,feeding:{...food,digestiveCapacityKg:.125,sources:[{...food.sources[0],...p,massKg:.375}]},
+  drinking:{...water,bodyCapacityKg:.5,sources:[{...water.sources[0],...p,massKg:1}]}}]);
+ out.push(['unavailable-food',{...mixed,feeding:false}]);
+ out.push(['unavailable-water',{...mixed,drinking:false}]);
+ out.push(['unavailable-both',{...mixed,feeding:false,drinking:false}]);
+ return out;
+}
+const concise=({individuals,...r})=>r;
+test('paired candidate matrix, water preservation and held-out scenarios',()=>{
+ for(const [label,c] of [...originalMixed,...additional(),...scenarios().filter(([l])=>['seed7-finite-near','seed7-finite-distant','distant'].includes(l))]){
+  const old=controller(c,'R'),candidate=controller(c,'M');
+  console.log('GAIA_MIXED_PAIR '+JSON.stringify({label,seed:c.seed,ticks:c.ticks,old,candidate}));
+  if(!c.feeding||!c.drinking){const {digest:a,...o}=old,{digest:b,...n}=candidate;assert.deepEqual(n,o);}
+  if(label==='finite'){assert.ok(candidate.feeds<=3&&candidate.drinks<=2);}
+  if(label==='co-located')assert.equal(candidate.feeders,14);
+  if(label==='separated')assert.deepEqual(candidate,controller(c,'M'));
+ }
+});
+test('mixed opportunity, neglect, pause work and shared survey reset sensitivity',()=>{
+ const [label,c]=originalMixed.find(([l])=>l==='separated');
+ for(const [variant,options] of [
+  ['no-opportunity',{knownBonus:0}],['no-neglect',{neglectBonus:0}],
+  ['no-pause-work',{pauseWork:false}],['reset-on-either',{preserveOtherSurvey:false}],
+  ['lower-bonus',{knownBonus:.15}],['higher-bonus',{knownBonus:.45}]
+ ]){
+  const r=controller(c,'M',options);console.log('GAIA_MIXED_SENSITIVITY '+JSON.stringify({label,variant,...concise(r)}));
+ }
+});
+const place=(a,p)=>Object.assign(a,{x:p.x,y:p.y,energy:100,resting:false});
+function fixture(config={}){
+ const w=make({...mixed,...config}),a=w.agents[0];
+ return {w,a,state:createMixedRecoveryState(a.id),d:createDiscoveryState(a.id,w)};
+}
+function plan(f,options={}){
+ f.w.tick++;const input=inputFor(f.w,f.a);f.d=observeDiscovery(f.d,input.observation);
+ const p=decideMixedRecovery(input,f.state,f.d,{},{},options);f.d=p.discoveryState;return p;
+}
+function finish(f,p){
+ const o=executeAgentAction(f.w,f.a,p.decision.action);completeAgentTick(f.w,f.a,o);
+ const feedback=project(f.a,p.decision.action,o);f.state=resolveMixedRecoveryFeedback(p.nextState,feedback);return {o,feedback};
+}
+const ev=(s,g)=>s.needs.find(e=>e.goal===g);
+test('known urgent food can interrupt unknown water search without changing raw desire or shared survey progress',()=>{
+ const f=fixture({drinking:{...water,sources:[distant(42,20)]}});
+ place(f.a,{x:24,y:16});const first=plan(f);
+ assert.equal(first.selectedGoal,'obtain-water');assert.equal(finish(f,first).o.kind,'move');
+ assert.equal(ev(f.state,'obtain-water').surveyAttempts,1);
+ assert.equal(f.state.recovery.surveyMoves,1);
+ place(f.a,f.w.foodSources[0]);const p=plan(f);
+ assert.equal(p.desiredGoal,'obtain-water');assert.equal(p.decision.action.kind,'feed');
+ assert.equal(p.nextState.recovery.adaptive.pending.sequence,1);assert.equal(p.nextState.pending.preserveSurvey,true);
+ const {o,feedback}=finish(f,p);assert.equal(o.kind,'feed');assert.ok(o.feeding.hungerRelief>0);
+ assert.equal(ev(f.state,'obtain-food').positiveCommits,1);assert.equal(ev(f.state,'obtain-water').positiveCommits,0);
+ assert.equal(ev(f.state,'obtain-food').neglected,0);assert.ok(ev(f.state,'obtain-water').neglected>0);
+ assert.equal(f.state.recovery.surveyMoves,1);assert.throws(()=>resolveMixedRecoveryFeedback(f.state,feedback));
+ assert.deepEqual(restoreMixedRecoveryState(JSON.parse(JSON.stringify(f.state))),f.state);
+});
+test('zero relief and rejected feeding do not clear neglect or create biological success',()=>{
+ const f=fixture({feeding:{...food,hungerReliefPerKg:0,digestiveCapacityKg:.125},
+  drinking:{...water,sources:[distant(42,20)]}});
+ place(f.a,f.w.foodSources[0]);const p=plan(f);assert.equal(p.decision.action.kind,'feed');
+ const {o}=finish(f,p);assert.equal(o.feeding.hungerRelief,0);assert.equal(ev(f.state,'obtain-food').zeroCommits,1);
+ assert.equal(ev(f.state,'obtain-food').positiveCommits,0);assert.ok(ev(f.state,'obtain-food').neglected>0);
+ const next=plan(f);assert.equal(next.base.evaluations.find(e=>e.goal==='obtain-food').feasibility,'blocked');
+ assert.notEqual(next.selectedGoal,'obtain-food');
+ const g=fixture({drinking:{...water,sources:[distant(42,20)]}});place(g.a,g.w.foodSources[0]);
+ const q=plan(g);assert.equal(q.decision.action.kind,'feed');place(g.a,{x:g.a.x-1,y:g.a.y});
+ const reject=finish(g,q).o;assert.equal(reject.kind,'rejected');assert.equal(ev(g.state,'obtain-food').rejected,1);
+ assert.equal(g.w.consumption.getNutrition(g.a.id).lastFeedingSequence,0);
+ place(g.a,g.w.foodSources[0]);const retry=plan(g);assert.notEqual(retry.decision.action.kind,'feed');
+});
+test('mandatory rest and validated bounded state; invalid mixed feedback cannot advance',()=>{
+ const f=fixture();place(f.a,f.w.foodSources[0]);f.a.energy=12;
+ const p=plan(f);assert.equal(p.reason,'mandatory-rest');assert.equal(p.decision.action.kind,'rest');
+ assert.throws(()=>resolveMixedRecoveryFeedback(p.nextState,{agentId:f.a.id+1,tick:1,requested:'rest',actual:'rest',status:'succeeded'}));
+ assert.equal(finish(f,p).o.kind,'rest');
+ assert.throws(()=>restoreMixedRecoveryState({...f.state,needs:[...f.state.needs,...f.state.needs]}));
+ assert.throws(()=>restoreMixedRecoveryState({...f.state,needs:f.state.needs.map(e=>({...e,neglected:33}))}));
+ assert.throws(()=>createMixedTuning({knownBonus:.51}));
+});
