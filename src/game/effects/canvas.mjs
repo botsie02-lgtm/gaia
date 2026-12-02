@@ -35,7 +35,7 @@ export function drawEffects(ctx,frame) {
       switch(kind){
         case 'water': rect(ctx,x-4,y,8+Math.floor(t*8),1);break;
         case 'splash': rect(ctx,x,y,2,2);break;
-        case 'rain': rect(ctx,x+(variant-.5)*80,y+(variant-.5)*55,1,5);break;
+        case 'rain': rect(ctx,x,y,1,5);break;
         case 'dust': rect(ctx,x,y,2+Math.floor(t*3),2);break;
         case 'fire': rect(ctx,x,y,2,4-Math.floor(t*2));break;
         case 'ember': rect(ctx,x,y,1,1);break;
