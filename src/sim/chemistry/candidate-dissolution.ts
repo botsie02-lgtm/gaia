@@ -61,7 +61,8 @@ export function copyCandidateRequest(input:CandidateDissolutionRequest):Candidat
   return Object.freeze(q);
 }
 export function isCandidateSolution(s:CandidateExperimentSample):s is CandidateSolutionSample {
-  return 'kind' in s && s.kind==='binary-sucrose-water';
+  return 'kind' in s && s.kind==='binary-sucrose-water' && s.version===2 &&
+    s.energyConvention===CANDIDATE_SOLUTION_REFERENCE;
 }
 function budget(crystalNg:number,solventWaterNg:number) {
   return planBinaryDissolutionReferenceBudget({kind:'pure-crystal-plus-pure-water',
