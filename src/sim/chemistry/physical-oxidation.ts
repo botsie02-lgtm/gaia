@@ -16,6 +16,8 @@ export interface ReferenceChemistryConfig {
   /** Controller declares pure reference-state compartments; no pressure solver. */
   readonly referencePressurePa: 100000;
   readonly capacityJ: number;
+  /** Separate dedicated owner for unchanged liquid-water participants; absent disables coupling. */
+  readonly thermalOwnerId?: string;
 }
 export interface ReferenceChemistryAccount extends ReferenceChemistryConfig {
   /** Recorded isothermal reference heat received, NOT spendable energy. */
@@ -41,14 +43,16 @@ export interface OxidationMovement {
   readonly consumedMassKg: number;
   readonly remainingMassKg: number;
 }
-export interface ReferenceOxidationStage {
+export interface OxidationMatterStage {
   readonly plan: ReactionResult;
   readonly movements: readonly OxidationMovement[];
   readonly productMassKg: number;
-  readonly nextAccount: ReferenceChemistryAccount;
-  readonly referenceHeatReceivedJ: number;
   readonly massResidualKg: number;
   readonly elementResidualMol: Readonly<{ C: number; H: number; O: number }>;
+}
+export interface ReferenceOxidationStage extends OxidationMatterStage {
+  readonly nextAccount: ReferenceChemistryAccount;
+  readonly referenceHeatReceivedJ: number;
 }
 
 /** Trusted bootstrap/restore boundary; restrict chemistry to dedicated owners.
@@ -56,7 +60,9 @@ export interface ReferenceOxidationStage {
 export function referenceAccount(config: ReferenceChemistryConfig, receivedJ: number): ReferenceChemistryAccount {
   if (!config || typeof config !== 'object') throw new TypeError('Reference chemistry configuration required');
   const { graphiteOwnerId, oxygenOwnerId, productOwnerId, heatAccountId, referencePressurePa, capacityJ } = config;
+  const thermalOwnerId = config.thermalOwnerId;
   const ids = [graphiteOwnerId, oxygenOwnerId, productOwnerId, heatAccountId];
+  if (thermalOwnerId !== undefined) ids.push(thermalOwnerId);
   if (ids.some(id => typeof id !== 'string' || !/^chemistry:[a-zA-Z0-9_-]+$/.test(id)) ||
       new Set(ids).size !== ids.length) throw new RangeError('Distinct dedicated chemistry owners/account required');
   if (referencePressurePa !== 100000 || !Number.isFinite(capacityJ) || capacityJ <= 0 ||
@@ -64,7 +70,8 @@ export function referenceAccount(config: ReferenceChemistryConfig, receivedJ: nu
     throw new RangeError('Invalid reference heat account');
   }
   return Object.freeze({ graphiteOwnerId, oxygenOwnerId, productOwnerId, heatAccountId,
-    referencePressurePa, capacityJ, receivedJ: receivedJ === 0 ? 0 : receivedJ });
+    referencePressurePa, capacityJ, receivedJ: receivedJ === 0 ? 0 : receivedJ,
+    ...(thermalOwnerId !== undefined ? { thermalOwnerId } : {}) });
 }
 
 const MIN_NORMAL = 2 ** -1022;
@@ -103,8 +110,8 @@ function movement(sample: Input, materialId: OxidationMaterialId, plannedMass: n
 /** Internal pure stage builder. Never mutates samples, owners, or energy state.
  * Only PhysicalInventory can publish the recomputed stage.
  */
-export function stageReferenceOxidation(request: CarbonOxidationRequest, account: ReferenceChemistryAccount,
-  graphite: Input, oxygen: Input): ReferenceOxidationStage {
+export function stageOxidationMatter(request: CarbonOxidationRequest, account: ReferenceChemistryAccount,
+  graphite: Input, oxygen: Input): OxidationMatterStage {
   if (!request || request.kind !== 'carbon-oxidation' ||
       request.graphiteOwnerId !== account.graphiteOwnerId || request.oxygenOwnerId !== account.oxygenOwnerId ||
       request.productOwnerId !== account.productOwnerId || request.heatAccountId !== account.heatAccountId ||
@@ -142,14 +149,24 @@ export function stageReferenceOxidation(request: CarbonOxidationRequest, account
   positive(referenceHeatReceivedJ);
   close(referenceHeatReceivedJ, plan.referenceEnergyReleaseJ, 'Reference enthalpy');
   if (plan.referenceEnergyRequiredJ !== 0) throw new RangeError('Unsupported energy debit');
+  return Object.freeze({ plan, movements: Object.freeze([c,o]), productMassKg,
+    massResidualKg: after-before,
+    elementResidualMol: Object.freeze({ C: producedC-consumedC, H: 0, O: producedO-consumedO }) });
+}
+
+/** Legacy reference-only path retains its original energy destination and result shape. */
+export function stageReferenceOxidation(request: CarbonOxidationRequest, account: ReferenceChemistryAccount,
+  graphite: Input, oxygen: Input): ReferenceOxidationStage {
+  const matter = stageOxidationMatter(request, account, graphite, oxygen);
+  const referenceHeatReceivedJ = matter.productMassKg / .044009 * 393510;
   const next = account.receivedJ + referenceHeatReceivedJ;
   if (!Number.isFinite(next) || next > account.capacityJ || next === account.receivedJ ||
       Math.abs((next-account.receivedJ)-referenceHeatReceivedJ)/referenceHeatReceivedJ > 1e-9) {
     throw new RangeError('Reference heat account capacity or resolution exceeded');
   }
   close(next-account.receivedJ, referenceHeatReceivedJ, 'Reference heat credit');
-  return Object.freeze({ plan, movements: Object.freeze([c,o]), productMassKg,
+  const { plan, movements, productMassKg, massResidualKg, elementResidualMol } = matter;
+  return Object.freeze({ plan, movements, productMassKg,
     nextAccount: referenceAccount(account,next), referenceHeatReceivedJ,
-    massResidualKg: after-before,
-    elementResidualMol: Object.freeze({ C: producedC-consumedC, H: 0, O: producedO-consumedO }) });
+    massResidualKg, elementResidualMol });
 }

@@ -554,3 +554,185 @@ to aqueous species, invent gas supplies or round stoichiometric masses to
 alignment, heat/work/pressure and transport), extend QA acceptance and
 resolve grid compatibility before enabling any actual digestion. No
 World, metabolic authority, kinetics or automatic reactions in this PR.
+
+
+## Specialist Sprint 009 — coupled reference oxidation and physical water heating
+
+This is an opt-in privileged constant-pressure endpoint transaction, not
+an automatic combustion or thermal-contact solver. It reuses the original
+graphite oxidation matter stage and the merged Physics
+[chemical/thermal energy planner](CHEMICAL_THERMAL_ENERGY.md).
+No catalog, Physics, biology, World or audit algorithms are changed.
+The legacy transformCarbon path remains reference-only with the same
+receipt and existing disabled/reference-only snapshot shape.
+
+### Authorization and request
+
+At trusted bootstrap, add thermalOwnerId to the existing
+ReferenceChemistryConfig. It must be a fifth distinct dedicated
+chemistry:<token> owner, separate from reactant/product/account owners.
+Absence disables coupling; there is no mid-lifecycle registration setter.
+The optional field persists inside referenceChemistry in snapshot v1;
+restore revalidates it. Old snapshots do not gain a field automatically.
+Do not strip the field on restoration. As before, this is trusted
+configuration/structural restore, not authentication or proof of access.
+
+```ts
+const config = {
+  graphiteOwnerId: 'chemistry:graphite',
+  oxygenOwnerId: 'chemistry:oxygen',
+  productOwnerId: 'chemistry:products',
+  heatAccountId: 'chemistry:reference-heat',
+  thermalOwnerId: 'chemistry:water',
+  referencePressurePa: 100000 as const,
+  capacityJ: 2000000,
+};
+const inventory = PhysicalInventory.initialize([
+  { ownerId: config.graphiteOwnerId, materialId: 'graphite',
+    massKg: .024022, phase: 'solid', temperatureC: 25 },
+  { ownerId: config.oxygenOwnerId, materialId: 'oxygen',
+    massKg: .031998, phase: 'gas', temperatureC: 25 },
+  { ownerId: config.thermalOwnerId, materialId: 'water',
+    massKg: 10, phase: 'liquid', temperatureC: 25 },
+], config);
+const receipt = inventory.transformCarbonCoupled({
+  kind: 'coupled-carbon-oxidation', expectedRevision: inventory.revision,
+  graphiteSampleId: 1, oxygenSampleId: 2,
+  graphiteOwnerId: config.graphiteOwnerId,
+  oxygenOwnerId: config.oxygenOwnerId,
+  productOwnerId: config.productOwnerId,
+  heatAccountId: config.heatAccountId, requestedExtentMol: 2,
+  thermalParticipants: [{sampleId: 3, ownerId: config.thermalOwnerId,
+    finalTemperatureC: 30}],
+  allowReferenceHeat: true,
+});
+```
+
+The privileged controller declares reference pressure, actual physical
+access, purity, thermal coupling, isolation from reacting mass, and
+feasibility of the conditional endpoint. It must arrange a reaction and
+heat transport capable of the requested temperature changes; the planner
+does not establish them. No arbitrary work conversion, implicit oxygen,
+unrestricted temperature setter or direct energy injection is provided.
+
+One graphite sample and one oxygen sample, each at exactly 25 C,
+produce CO2 at 25 C. One to sixteen distinct actual liquid-water samples
+in the registered water owner act as nonreacting thermal ballast. They
+must be disjoint from reactants; their IDs, owners, phase, material and
+mass remain unchanged. Both initial and final water temperatures must be
+within Physics' 20–30 C supported range, and every final temperature
+must be strictly warmer. No cooling as an extra source, no mixing,
+phase changes or biological owner. These bounds are numerical model
+support limits, not physical stability or reaction feasibility claims.
+Requests supply only IDs, owners, revision, requested extent, endpoints,
+and explicit boolean residual heat permission. Unknown fields, aliases,
+missing samples, duplicate IDs and unsupported phases/temperatures reject.
+The controller must not expose raw inventory capabilities to agents.
+
+### Single energy budget and atomic publication
+
+The original matter stage computes extent from actual stable reactant
+holdings, clips only to finite reactants, checks actual representable kg
+movements and independent C/H/O conservation, then hands the candidate
+to the coupling adapter. No preliminary physical commit or heat credit.
+The adapter computes a candidate heat allocation from actual unchanged
+water masses and requested endpoint temperatures using catalog cp.
+The entire candidate is validated by Physics planEnergyBudget, which
+replans the reaction using actual available moles and the selected extent,
+at constant pressure, 100 kPa, consumed and product temperature 25 C.
+Each water participant uses a canonical sample:<id> identity, and no
+reacting sample appears as a thermal participant. The planner returns
+the validated actual temperature endpoints and account successor.
+
+For the supported reference reaction, chemical delta H is negative;
+reaction sensible increments are zero. Unchanged water gains
+sum(m*cp*(T_final-T_initial)). The remaining release is a candidate
+negative heat flow (out of modeled system) to the existing receive-only
+reference account, using the actual prior balance and finite capacity.
+If no remainder, supply no account to Physics. If positive remainder
+and allowReferenceHeat is false, reject. If any heat allocation exceeds
+the available release, reject; if the permitted reference sink cannot
+fit its residual, reject. Do not lower requested water endpoints or
+silently discard leftover heat. No sink withdrawal, no reuse of prior
+reference credits, no mechanical work/storage/PV account. Exact
+candidate residual sign/capacity checks are conservative; numerical
+closure and realized account flows must satisfy the Physics budget.
+
+Shared private inventory staging constructs actual remaining/retired
+reactants and new positive CO2 record, stages each updated water record
+from the Physics endpoint, and independently rechecks those records:
+actual reacted kg and C/O mole counts, whole reacting kg, unchanged
+water identity/mass (hence unchanged water C/H/O), product formation
+enthalpy and actual water sensible delta, actual account difference.
+Verify release = water gain + received reference heat within 64 machine
+epsilons of release; each actual water and account delta is checked
+against its budget on movement scale. Reject nonfinite, subnormal or
+lost positive terms, numerically unresolved mass/heat or account
+changes, and exhausted allocation/revision. The existing matter
+stage retains its 32-epsilon mass/atom checks. No mass grid rounding.
+Finite precision can reject extreme or ill-conditioned valid
+mathematical cases; no exact-real arithmetic or global inventory
+conservation claim. Participants are canonicalized by numeric ID;
+Physics independently sorts its opaque identity strings. At most 16
+water samples, bounded staging, no owner scans. All allocations and
+receipt construction occur before publication. Recheck revision, then
+publish samples, owner indexes, cursor, reference account and revision
+once, synchronously; no user callbacks or failure-capable validation
+after publication begins. Failed requests do not update any of these.
+No crash-safe durable transaction claim.
+
+The immutable coupled receipt extends the reference-only receipt with
+energyBudget (full Physics terms), thermalMovements (actual immutable
+before/after records), waterHeatingJ, actualWaterHeatingJ and
+referenceEnergyResidualJ. Legacy sensibleEnergyJ diagnostic includes
+the touched reacting and water samples; because the old baseline is
+absolute zero, the diagnostic is NOT the common reference energy
+ledger or a second gain. Use the Physics convention and rebase each
+species. PV work and internal-energy change remain null (no volume
+model), not zero. Constant-pressure boundary enthalpy is the supported
+accounting, not a closed-volume/internal-energy claim.
+
+### Actual test fixture and limitations
+
+One mol extent consumes .012011 kg graphite and .031998 kg oxygen,
+produces .044009 kg CO2, leaves .012011 kg graphite from the initial
+2 mol, and warms 10 kg water 25 -> 30 C at unchanged identity.
+Reference release 393510 J; actual water gain 209100 J; permitted
+reference heat sink receives 184410 J. No prior heat credit is spent.
+A second fixture warms 393510/20910 kg water by 5 K and uses all the
+release, with no external account flow. Tests print
+GAIA_COUPLED_OXIDATION from actual adjacent snapshots, independent
+literal kg/atom/reference-energy ledger, receipt and actual water
+records. Tests also check multiple distinct participants and canonical
+ordering, exact sink capacity, no permission, oversubscribed budgets,
+no debit from an existing credit, stale requests, unsupported owners,
+material, phase, temperature, duplicate/overlapping IDs, numerical
+limits, allocator exhaustion, restore/replay and legacy thermal contact.
+Run npm test and npm run build. No auditor boundary is expanded; the
+existing six-material observer continues to reject enabled chemistry.
+
+This is an endpoint demonstration under controller-declared feasible
+constant-pressure and isothermal reacting boundary, not a proof of
+ignition, reaction rate, entropy production, heat transfer direction
+at a particular interface, or the availability of a mechanism that
+can heat water above the reacting reference endpoint. Actual combustion
+may occur at other temperatures and heat must be transported through
+a validated physical process; the code does not solve that path.
+The finite reference account is a receive-only bookkeeping destination,
+not a physical temperature reservoir or spendable energy. Neither
+reference enthalpy nor the real water heating implies ATP, metabolic
+work or a biological energy grant.
+
+Future solution chemistry: preserve disjoint actual material/thermal
+participant identities and common budget. First establish validated
+dissolution and separate solute/solvent mass/phase/enthalpy, appropriate
+solution cp and finite compartments, then permit authorized hydrolysis,
+transport/absorption and oxidation separately. Recompute actual
+reactant/thermal holdings and capacities, including gases and water
+products, stage matter/heat/energy/cursors together, and commit only
+after independent conservation checks. See
+DIGESTIVE_METABOLIC_COMPARTMENTS.md; biological grid and capacity,
+reaction kinetics, work/storage/free-energy and compartment authority
+remain separate unresolved integration requirements. No nutrient
+metadata double counting or implicit solvent/oxygen, no ATP efficiency
+assumption, no arbitrary replacement or temperature API.
