@@ -13,5 +13,12 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
+      - name: Check independent maintenance diagnostic syntax
+        run: |
+          node --check scripts/integrated-maintenance-audit.mjs
+          node --check scripts/maintenance-history-encoding.mjs
+          node --check scripts/benchmark-integrated-maintenance.mjs
+          node --check tests/integrated-maintenance-baseline.test.mjs
+          node --check tests/integrated-maintenance-verification.test.mjs
       - run: npm test
       - run: npm run build
