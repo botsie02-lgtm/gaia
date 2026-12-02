@@ -15,9 +15,9 @@ const panels=[
   ['07 / LIGHT','stepped tint + shadow',400,225],['08 / UNKNOWN','field + distortion study',560,225]
 ];
 function settings(){manager.configure({quality:quality.value,density:Number(density.value),reducedMotion:reduced.checked});}
-function reset(){manager.reset('prototype:effects:'+ ++session);clock=0;next=0;lastReal=null;frames=0;work=0;peak=0;}
+function reset(){manager.reset('prototype:effects:'+ ++session);clock=0;next=0;lastReal=null;frames=0;work=0;peak=0;perf.textContent='Collecting presentation timing…';}
 function emit(){
-  for(const [k,x,y] of [['water',80,82],['splash',80,82],['rain',240,50],
+  for(const [k,x,y] of [['water',80,82],['splash',80,82],['rain',240,58],
     ['dust',400,87],['fire',560,90],['ember',560,87],['smoke',560,71],
     ['impact',240,247],['light',400,242],['shadow',407,248],
     ['field',560,236],['distortion',560,236]]) manager.emit(k,{x,y});
