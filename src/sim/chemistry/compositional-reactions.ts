@@ -6,7 +6,8 @@ import { SUCROSE_HYDROLYSIS } from './carbohydrates.js';
 import { CANDIDATE_REFERENCE_ID, assertReferenceCombination } from '../physics/reference-contract.js';
 import type { ReferenceStamp } from '../physics/reference-contract.js';
 import { validateTransportNg, transportNgToKg } from '../biology/metabolism/transport-mass.js';
-import { describeCandidateSolution } from './candidate-dissolution.js';
+import type { PhysicalInventory } from '../inventory/index.js';
+import { describeCandidateSolution, isCandidateSolution } from './candidate-dissolution.js';
 import type { CandidateSolutionSample } from './candidate-dissolution.js';
 import { exactFields } from './physical-dissolution.js';
 
@@ -215,6 +216,26 @@ export function planHydrolysisComposition(input:AqueousComposition,request:Hydro
     energy:Object.freeze({finiteReactionHeatJ:null,heatSettlement:null,productionCompatible:false as const}),
     status:'blocked-missing-physical-energy-contract' as const,executable:false as const});
 }
+/** Read-only actual candidate-inventory observation. The lifecycle ID and
+ * owner permission are still controller declarations; no capability is granted.
+ * Never restore a duplicate inventory or allocate a successor to make a plan. */
+export function planCandidateInventoryHydrolysis(inventory:PhysicalInventory,request:HydrolysisProposalRequest) {
+  exactFields(request,['kind','reference','extentMicromol','source','destinationOwnerId','capacity']);
+  const q={...request,source:sourceRecord(request.source)};
+  if(q.source.expectedRevision!==inventory.revision)throw new RangeError('Stale candidate inventory revision');
+  const sample=inventory.getCandidateSample(q.source.sampleId);
+  if(!sample||!isCandidateSolution(sample)||sample.ownerId!==q.source.ownerId)
+    throw new RangeError('Missing or incompatible candidate source sample/owner');
+  const proposal=planHydrolysisComposition(projectCandidateComposition(sample),q);
+  if(inventory.revision!==q.source.expectedRevision||inventory.getCandidateSample(sample.sampleId)!==sample)
+    throw new RangeError('Stale candidate inventory observation');
+  return Object.freeze({...proposal,sourceObservation:Object.freeze({
+    kind:'read-only-candidate-inventory-observation' as const,
+    revision:inventory.revision,sampleId:sample.sampleId,ownerId:sample.ownerId,
+    sampleMatched:true as const,lifecycleIdentityVerified:false as const,ownerPermissionVerified:false as const,
+    freeDestinationCapacityVerified:false as const})});
+}
+
 /** Fail-closed capability check; no API accepts a caller-provided heat
  * number, approval flag or fabricated thermodynamic contract. */
 export function assertPhysicalHydrolysisSupported(reference:ReferenceStamp):never {
