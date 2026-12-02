@@ -146,3 +146,112 @@ failure semantics. Never truncate required evidence just to shrink a
 save. Archive I/O, durable atomic publication, actual bounded streaming
 memory, adversarial trust, multiplayer authority and complete World
 restore remain future work. Production World history unchanged.
+
+
+## Architecture review correction and measured provenance
+
+Reviewed head 7a742b2ffcf066b204296610e050560e226f1a32,
+[CI 46808081137](https://github.com/botsie02-lgtm/gaia/actions/runs/46808081137),
+job 143211048745: 583/584 passed; syntax passed, typecheck/build skipped.
+Only the checkpoint test failed, at the assumption that the natural
+24-tick thermal-enabled fixture necessarily has a committed heat
+operation. Thermal contacts are only between registered stationary hub
+or structure samples, skipping equal-temperature contacts. World
+bootstrap starts with an empty hub; temperature differences in isolated
+deposits do not create contact edges. No positive heat evidence was
+established by that failing run. All 30 event storage rows and the
+committed-prefix failure test passed and are real historical results.
+
+The correction separates natural workload counts from a dedicated
+positive thermal fixture: actual privileged movePhysical transfers one
+wood and one stone unit from registered deposits into the hub before
+the initial checkpoint, with configured 10 C and 40 C starting
+temperatures. These pre-checkpoint transfers are initial-condition
+construction, not fabricated in-journal events. Require an actual
+unequal-temperature contact edge, actual successful heat operation,
+two observed endpoints, nonzero signed receipt, convergence, sensible
+energy conservation, matching thermal publication, full and midpoint
+reconstruction, and rejection of tampered heat endpoints. Original
+workloads, all archive settings, corruption and failure cases remain.
+Natural thermal transaction and publication counts are logged separately
+as GAIA_PHYSICAL_HISTORY_NATURAL_HEAT. Positive contact evidence is
+logged as GAIA_PHYSICAL_HISTORY_POSITIVE_HEAT.
+
+Merge main 3ae391f3c7494551de85fc73e3190769274dba1e (#74, all five
+other Sprint 011 specialists). Explicit preflight before any observer
+or tick rejects nonlegacy solution inventory (legacy snapshot access
+fails closed for both isolated solution modes), reference-chemistry
+account, non-six-material samples and enabled solventProvisioning.
+Checkpoint restoration also rejects incompatible consumption state
+before restoring authorities. Regression creates an actual candidate
+composite dissolution and actual solvent-scheduling transfer, then
+checks rejected capture leaves snapshots unchanged. No production
+or existing audit changes. Both syntax gates and explicit typecheck
+are preserved. Final-head verification and fresh measured results
+are reported in PR #75, not inferred from the earlier failing run.
+
+### Historical actual event archive measurements (reviewed CI)
+
+30/30 rows below passed round-trip equality and exact original World
+digest. Columns are bytes (original complete event array, complete
+archive JSON including manifest/base64), then ms (encoding,
+compression, decompression, decoding/validation, 20 range queries,
+20 in-memory linear filters). Single-run timings, no throughput or heap
+claim.
+
+| Workload | Policy | Chunk/hot codec | Original B | Archive B | Encode ms | Compress ms | Decompress ms | Decode ms | Query 20 ms | Linear 20 ms |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| thermal-demo | off | 128/128 tuple-gzip-v1 | 310370 | 110796 | 1.05 | 1.52 | 0.43 | 5.76 | 48.97 | 0.66 |
+| thermal-demo | eager | 128/128 tuple-gzip-v1 | 454520 | 148555 | 3.69 | 2.00 | 0.45 | 12.78 | 106.08 | 0.15 |
+| thermal-demo | conservative | 128/128 tuple-gzip-v1 | 374059 | 131510 | 2.06 | 1.67 | 0.40 | 8.96 | 70.36 | 0.09 |
+| mixed-recovery | off | 128/128 tuple-gzip-v1 | 645727 | 196854 | 1.34 | 2.43 | 0.54 | 7.92 | 29.99 | 0.52 |
+| mixed-recovery | eager | 128/128 tuple-gzip-v1 | 923285 | 250409 | 7.17 | 4.65 | 0.99 | 26.06 | 91.86 | 0.23 |
+| mixed-recovery | conservative | 128/128 tuple-gzip-v1 | 837337 | 291543 | 4.96 | 4.10 | 0.89 | 20.07 | 108.52 | 0.22 |
+| thermal-long | off | 64/64 gzip-v1 | 1759463 | 453991 | 6.36 | 15.94 | 3.17 | 33.78 | 38.42 | 1.16 |
+| thermal-long | off | 128/128 tuple-gzip-v1 | 1759463 | 477849 | 6.48 | 14.80 | 2.50 | 35.04 | 74.24 | 0.52 |
+| thermal-long | off | 512/256 tuple-gzip-v1 | 1759463 | 542424 | 7.01 | 13.56 | 2.02 | 38.05 | 122.29 | 0.52 |
+| thermal-long | off | 128/128 json-v1 | 1759463 | 1977297 | 6.63 | 0.00 | 0.01 | 33.42 | 80.86 | 0.54 |
+| thermal-long | eager | 64/64 gzip-v1 | 2398895 | 565802 | 9.34 | 22.02 | 4.70 | 55.50 | 39.05 | 1.23 |
+| thermal-long | eager | 128/128 tuple-gzip-v1 | 2398895 | 531370 | 22.59 | 18.14 | 3.58 | 69.85 | 80.04 | 0.57 |
+| thermal-long | eager | 512/256 tuple-gzip-v1 | 2398895 | 615781 | 19.72 | 16.60 | 2.60 | 75.97 | 103.34 | 0.38 |
+| thermal-long | eager | 128/128 json-v1 | 2398895 | 2690039 | 5.33 | 0.00 | 0.00 | 32.76 | 48.92 | 0.34 |
+| thermal-long | conservative | 64/64 gzip-v1 | 2218665 | 537688 | 6.06 | 14.99 | 2.71 | 29.97 | 23.13 | 0.31 |
+| thermal-long | conservative | 128/128 tuple-gzip-v1 | 2218665 | 525946 | 9.01 | 12.86 | 2.17 | 35.15 | 49.69 | 0.39 |
+| thermal-long | conservative | 512/256 tuple-gzip-v1 | 2218665 | 642336 | 8.42 | 11.49 | 1.78 | 34.16 | 111.63 | 0.36 |
+| thermal-long | conservative | 128/128 json-v1 | 2218665 | 2485967 | 5.20 | 0.00 | 0.00 | 31.22 | 47.59 | 0.93 |
+| mixed-long | off | 64/64 gzip-v1 | 2464642 | 591758 | 8.81 | 24.65 | 4.53 | 47.43 | 43.07 | 0.73 |
+| mixed-long | off | 128/128 tuple-gzip-v1 | 2464642 | 580518 | 9.42 | 24.45 | 4.12 | 52.15 | 33.71 | 0.73 |
+| mixed-long | off | 512/256 tuple-gzip-v1 | 2464642 | 622943 | 9.46 | 22.93 | 3.07 | 35.33 | 42.16 | 0.44 |
+| mixed-long | off | 128/128 json-v1 | 2464642 | 2765555 | 6.14 | 0.00 | 0.00 | 29.02 | 20.72 | 0.46 |
+| mixed-long | eager | 64/64 gzip-v1 | 3336430 | 758860 | 7.88 | 24.56 | 4.80 | 51.49 | 49.18 | 1.37 |
+| mixed-long | eager | 128/128 tuple-gzip-v1 | 3336430 | 682524 | 25.54 | 26.83 | 3.63 | 53.66 | 31.45 | 0.47 |
+| mixed-long | eager | 512/256 tuple-gzip-v1 | 3336430 | 750130 | 16.85 | 22.47 | 3.97 | 55.87 | 68.59 | 0.49 |
+| mixed-long | eager | 128/128 json-v1 | 3336430 | 3736987 | 7.56 | 0.00 | 0.00 | 53.39 | 32.43 | 0.94 |
+| mixed-long | conservative | 64/64 gzip-v1 | 3058278 | 713179 | 12.30 | 30.34 | 5.73 | 66.03 | 53.68 | 0.71 |
+| mixed-long | conservative | 128/128 tuple-gzip-v1 | 3058278 | 660298 | 21.35 | 27.66 | 4.58 | 77.77 | 50.57 | 0.75 |
+| mixed-long | conservative | 512/256 tuple-gzip-v1 | 3058278 | 718109 | 23.08 | 26.48 | 3.96 | 83.65 | 102.44 | 0.78 |
+| mixed-long | conservative | 128/128 json-v1 | 3058278 | 3422923 | 12.61 | 0.00 | 0.00 | 68.71 | 51.88 | 0.74 |
+
+For mixed 600 eager, 128/128 tuple-gzip archive is 682524 B versus
+3336430 B original complete event array (~79.5% smaller); 64/64
+gzip is 758860 B and 512/256 tuple-gzip is 750130 B. JSON envelope
+without compression increases bytes. Larger hot tails can cost more
+than the compression gain. These configurations change both chunk
+and hot sizes (not an isolated causal comparison). Range decoding
+includes integrity/schema checks and is slower here than in-memory
+linear filtering; a bounded validated cache/index and actual disk
+I/O study are necessary before production.
+
+Reviewed run's successful actual partial-failure evidence (4 ticks,
+71 events, 72 transactions including 1 failed, 126 calls, 1 phase):
+archive 236728 B vs 213122 B captured raw; 65830 B checkpoint bundle,
+event/transaction/call/phase stream sizes 41006/23825/102525/2923 B.
+This fixture fits mostly into uncompressed hot storage. Actual final
+inventory revision 71, next ID 209, live 204, historical retired 4,
+mass wood 954 kg, stone 726 kg, water 20 kg; energy residual 0 J.
+Fingerprint 39b4da2d734efc49ab5ed4bd8f68eda9006689a6e423c63ed48b8970a7fc8a7d.
+Build 4.28 ms, open 14.73 ms, restore 6.73 ms, reference check
+0.33 ms, independent replay 3.58 ms. The failed thermal/checkpoint
+test did not provide the remaining paired-evidence measurement rows;
+these must be retrieved from corrected CI rather than attributed to
+this historical run.
