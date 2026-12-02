@@ -1,0 +1,49 @@
+# Principal Architecture continuity
+
+Recovery checkpoint: 2026-12-02 (Australia/Melbourne). This is a dated handover record, not a live status API. Recheck main, PR heads and Actions on every resumption. Read AGENTS.md, PROJECT_BRIEF.md, ARCHITECTURE.md and ROADMAP.md first. Subsystem documents and implementation supersede starter-era descriptions where they demonstrably differ.
+
+## Mission and authority
+GAIA is a deterministic, simulation-first universe in which physical interactions, biological organisms, knowledge-limited intelligence, learning, engineering, society, and eventually magic can emerge from reusable laws. Preserve one authoritative owner for every state, mass/element/energy accounting within declared domains, explicit numerical representability, atomic revision-checked transactions, observation/knowledge separation, and progressive verified complexity. Rendering and diagnostics must not change simulation results. Prefer measured models over arbitrary adjustments or atom-scale simulation. Distinguish scientific evidence, candidate assumptions, implementation and future objectives. Magic is an open research direction with no established fundamental energy or interaction law; experience-based techniques and generational knowledge remain long-term goals, not automatic unlocks.
+
+## Verified integration checkpoint
+- Main c47fde4d8d9d84dc278bfa372c80eb8e4d75b74c.
+- Main Actions 46792808626, job 143159246092: actual log 553 tests, 553 pass, zero fail/skip/cancel/todo; simulation TypeScript compilation and application tsc/Vite build passed.
+- Sprint 009 closed in main: PRs 50–54. Sprint 010 is in finalisation, NOT closed.
+- Merged Sprint 010: #56 coupled reaction/thermal audit (69bdcf8); #58 candidate solution reference convention (f0327c7); #60 isolated atomic sucrose dissolution (c47fde4).
+- Open Sprint 010 at recovery: #55 Performance, #57 Biology, #59 Intelligence. Each exact head below is zero behind the checkpoint main, verified via commit comparison. No merge authority is inferred from specialist completion.
+
+| PR | Branch | Recovered head | Latest PR run at recovery |
+| --- | --- | --- | --- |
+| 55 | feat/integrated-maintenance-verification | caa34ecb1e58a72b608c353c2acc927ef53adc56 | 46793963849 in progress; syntax checks passed |
+| 57 | feat/digestive-solvent-provisioning | 20649183088630707d7316a93f0b1dacd2e14359 | 46793578489 in progress |
+| 59 | feat/mixed-needs-recovery | c2947882711862430d8bb693cd4d18d3647c5e4b | 46793715083 in progress |
+
+## Current finalisation evidence and remaining gates
+- #55: prior df41a69 syntax failure from escaped newlines; recovered source has real function boundaries and CI syntax checks. Earlier corrected combined run 46793418133: 559/559; actual trace 174 transactions, 364 authority calls, 58 historical retired IDs, 0 J error; injected failure rev70→71. Final replay digest, exact committed-prefix behavior, guards, lossless encoding and long workload evidence must be inspected on final head. It adds diagnostic scripts/tests/docs and CI syntax checks, not production simulation changes.
+- #57: previous 12 failures from incomplete biological fixture; actual corrected fixture specifies fatigue and condition. Earlier combined run 46793471902: 565/565, zero failures, build passed. Actual trace initial/final 375000000000 ng water; final digestive 249981985000 ng, absorbed 18015000 ng, waste 125000000000 ng; maximum sensible-energy residual 1.1641532182693481e-10 J. Check final head, authority and restore, aggregate caps, pending turnover carry, old audit rejection guards, no-op/rollback. No World activation, chemistry or nutrient absorption.
+- #59: previous assertion assumed water opportunity at thirst .70 (urgency .49 below .55). Corrected source retains that regression and uses .75 for actual approach and drink. Earlier combined run 46793509773: 559/560, same failing case. Final-head CI and experiment logs required. Specialist reports seed 42 separated feeders 1→13, drinkers 2→2, both 0→2, deliveries 0→23, condition .838968→.870088; adverse other seeds and cargo increase. Keep standalone experimental policy, no World/default activation. Inspect feedback/commitment, shared survey evidence, single-resource compatibility and rejected requests.
+- Proposed integration sequence: #57, #59, #55 (after review and owner authorization), with main refreshed and combined CI verified at each stage. #55 last allows integration checks against changed Biology/audit guards; no direct changed-file overlap between these three. Re-evaluate order if heads change. Do not open Sprint 011 until this integration is verified.
+
+## Implemented foundations and validity boundaries
+- Seeded world, finite resources, local perception/memory, adaptive motivations, discovery and search recovery, physical feeding/drinking, water turnover, and opt-in deterministic waste maintenance; consult WORLD_SEARCH_RECOVERY, WORLD_FEEDING, PHYSICAL_WATER_TURNOVER, WORLD_WASTE_MAINTENANCE.
+- Physical inventory and revisioned transactions; fine-resolution compartment solvent transport; reference graphite oxidation, actual water heating and independent coupled audit. Reference 1 mol graphite experiment: 393510 J release, 209100 J water heating, 184410 J reference account; no kinetics, work or general thermodynamic claim.
+- Isolated binary sucrose-water solution experiment (ATOMIC_SUCROSE_DISSOLUTION): real local calorimetry +6140 J/mol, legacy registry +2060 J/mol. No 4080 J/mol correction credit. Composite components are sole mass authority. Isolated inventory deliberately rejects legacy views/operations; no World use, generic solution mixing, hydrolysis or shared chemical ledger.
+- CONSISTENT_SOLUTION_THERMOCHEMISTRY: candidate dilute reference +5850 J/mol from 2004 measurements; distinct from the +6140 J/mol 2005 local proxy. Not production property migration; reference standard, experimental differences and finite-concentration effects must be addressed explicitly before coupling. No invented offsets, no assumed useful work.
+- Digestion/metabolism compartment/planning foundation and actual water transport do not establish nutrient hydrolysis, assimilation, ATP or metabolic energy availability. No default chemistry activation.
+- Fragmentation vs history retention: specialist-reported long workloads indicate live sample savings may be exceeded by history storage. No claim of production compression, heap reduction or full restore. Require paired checkpoints, ordered transaction/receipt/heat/failure evidence, exact round-trip and publication guarantees.
+- Starter ARCHITECTURE and ROADMAP are historical high-level documents with outdated unchecked items; update capability descriptions incrementally after integration, do not mark broad milestones complete based on isolated experiments.
+
+## Dependency-aware next work (provisional, not active assignments)
+1. Physics + Chemistry: settle reference convention migration and solution-aware authoritative inventory interface; independent QA for actual dissolution including elemental, component, heat and rollback reconstruction. Hydrolysis remains gated by a consistent shared reference and representation, then independent isolated experiment before biological coupling.
+2. Biology + World Systems: audit explicit provisioning, then consider opt-in World provisioning scheduling and paired restore only once authorities and audits support it. Avoid conflating retained solvent with hydration relief or nutrient assimilation.
+3. Intelligence + Perception/Memory: test mixed-needs adverse scenarios, cargo and dual-needs coverage; no unconditional activation. World Systems only integrates validated policy with one observation/arbitration/feedback sequence.
+4. Performance + QA: assess lossless history representation/retention and checkpoint linkage, independently test journal reconstruction and fail-stop. Do not remove lineage or weaken accounting. Measure bounded workloads and preservation before production changes.
+
+## Specialist ownership
+Physics; Chemistry & Materials; Biology; Intelligence; Perception & Memory; World Systems; Performance; Quality Assurance; Engineering & Technology; Society & Culture; Learning & Skills; Visualisation. Successor chats retain responsibilities. Only the three outstanding Sprint 010 tasks above are verified open simulation PRs. Other specialist conversation availability is not verified. Assign via standalone sprint prompts with exact main, branch, docs, measurable requirements, exclusions, tests, CI, PR and completion report; specialists do not merge.
+
+## Game Development Architecture coordination
+Separate game-facing division may develop environment art (Developer 6), UI (7), character art/animation (8), audio (10), effects (12), player experience (15). Proposed roster from handover, not a verified staffing claim. Visualisation is a potential shared integration dependency. Consume read-only authoritative projections, validated commands, event and rendering contracts; no duplicate laws, inventories, progression, magical mechanics or knowledge. At recovery a docs/game-division-gd001 branch exists at checkpoint main; do not infer completed game work. Coordinate any simulation interface change before production integration.
+
+## Resumption checklist
+Refresh exact main and latest PR metadata; retrieve Actions job logs, not just statuses. Inspect final source, tests and experimental evidence. Check scientific boundaries, changed-file compatibility, authority, numerical invariants, and run gates. Merge only after review and authorization, then verify combined main and update this record. If history or local execution is unavailable, identify the gap explicitly. This checkpoint was produced by connector repository reads and CI log inspection, not local test execution or a complete line-by-line source audit. No production changes or merges were made during recovery.
