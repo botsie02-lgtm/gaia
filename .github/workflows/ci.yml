@@ -20,6 +20,12 @@ jobs:
           node --check scripts/benchmark-integrated-maintenance.mjs
           node --check tests/integrated-maintenance-baseline.test.mjs
           node --check tests/integrated-maintenance-verification.test.mjs
+      - name: Check physical history experiment syntax
+        run: |
+          node --check scripts/physical-history-chunks.mjs
+          node --check scripts/physical-history-evidence.mjs
+          node --check scripts/benchmark-physical-history.mjs
+          node --check tests/lossless-physical-history.test.mjs
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
