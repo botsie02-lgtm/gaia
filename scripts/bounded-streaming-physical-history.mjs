@@ -109,7 +109,7 @@ export function createStreamingWriter(dir,config,{beforeManifest=()=>{}}={}){
 // the complete index or history in RAM. The scratch directory is trusted
 // local diagnostic storage, not an adversarial-filesystem security boundary.
 export function openStreamingReader(dir,root,expectedConfig){
- assert.ok(hash(root),'trusted root required');checkConfig(expectedConfig);
+ assert.ok(hash(root),'trusted root required');checkConfig(expectedConfig);expectedConfig=structuredClone(expectedConfig);
  const terminal=nodeAt(dir,root);assert.deepEqual(terminal.config,expectedConfig);
  assert.ok(safe(terminal.index*64),'index too large');
  const scratch=fs.mkdtempSync(join(tmpdir(),'gaia-history-index-'));
