@@ -6,7 +6,8 @@ Starting main 948d446fda8cb271f51b28f18931a7dc77c195ea. PR #71
 (bc945788016928e488997fca23b2bba9e6630fc1) and #77
 (cd415f4c7838001fedad3d76c1d2f17df0c3f42f) merged. Sprint 012 CI
 46812668267 job 143226539924 successful, standalone typecheck/build successful.
-Post-merge main CI 47743831253 initially running; see PR for actual status.
+Post-merge main CI 47743831253 job 146380973433 verified 679/679 tests,
+zero failures/skips/cancellations, standalone TypeScript and build passed.
 No unfinished branch dependency.
 
 This is a prospective scoped, immutable contract, not an inventory, an adapter
@@ -50,7 +51,8 @@ bounded by transport limit 2^50 ng. Component totals and capacities derive from
 records; exact BigInt aggregation. Future composition version must be separately
 reviewed and cannot merely accept extra species fields.
 
-CompositeSnapshotProposal uses its own version 1 and distinct kind
+CompositeSnapshotProposal uses its own schemaVersion:1 (no version field)
+and distinct kind
 prospective-digestive-inventory-scope, lifecycleId, revision, nextSampleId,
 explicit finite policy and sorted pure/composite sample list. It is a complete
 hypothetical scope for ONE individual plus external heat fixture; other World
@@ -120,7 +122,8 @@ Restore of prospective scope detaches and freezes inputs, validates exact
 fields, positive IDs, allocator above all live IDs and each composite's
 earlier distinct input IDs. Formation revisions positive, unique per scoped
 live product, <= current revision. A retired solvent cannot also be live or
-claimed twice. This is structural validation only, not history authentication.
+claimed twice. A live or historical ID cannot occupy inconsistent participant
+roles. This is structural validation only, not history authentication.
 Source history and retirement are not globally reconstructible from a current
 snapshot. Persist actual future committed receipts with lifecycle, before and
 after revision, created/retired identities, owner and all actual before/after
@@ -128,8 +131,9 @@ component/temperature records. History must preserve pure/composite tags and
 reference ID, exact integer components, allocation cursor and ordered lineage;
 retired IDs must never be allocated again, including across checkpoint restore.
 A legacy snapshot with no composites may only be migrated after reviewed
-compatibility and reference accounting. Do not accept this kind in legacy
-restore; no conversion between v1/v2/v3 existing formats. Performance/history
+compatibility and reference accounting. Legacy restore only checks numeric version, so the distinct schemaVersion
+field is necessary even before any composite exists; tested rejection of
+pure-only prospective snapshots. Do not accept this kind in legacy restore; no conversion between v1/v2/v3 existing formats. Performance/history
 must audit archive schema, replay, committed-prefix and historical views.
 Full cross-owner historical authenticity requires actual journal/paired World
 state, not inferred from lineage alone.
