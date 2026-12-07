@@ -149,3 +149,42 @@ export function openStreamingReader(dir,root,expectedConfig){
  return {count:terminal.count,chunks:terminal.index,indexBytes:terminal.index*64,query,
   close(){if(!closed){closed=true;fs.closeSync(fd);fs.rmSync(scratch,{recursive:true,force:true});}}};
 }
+
+// A caller-pinned bundle root binds all four published prefixes to actual
+// paired checkpoint hashes. The bundle is not a transactional World commit.
+export function publishStreamingBundle(dir,{streamId,roots,start,midpoint=null,end}){
+ exact(roots,[...streams]);
+ for(const k of streams){const n=nodeAt(dir,roots[k]);assert.equal(n.config.streamId,streamId);assert.equal(n.config.stream,k);assert.equal(n.count,end.state.positions[k]);}
+ for(const cp of [start,midpoint,end].filter(Boolean)){
+  assert.equal(cp.hash,digest(cp.state));assert.equal(cp.state.streamId,streamId);
+  assert.equal(cp.state.inventory.version,1);assert.equal(cp.state.consumption.version,1);
+  assert.equal(cp.state.consumption.solventProvisioning,undefined);
+  assert.equal(cp.state.inventory.revision,cp.state.consumption.inventoryRevision);
+  publish(dir,'checkpoint',cp.hash,cp,MAX_ENVELOPE);
+ }
+ const m={version:1,scope,streamId,roots,start:start.hash,midpoint:midpoint?.hash??null,end:end.hash};
+ const root=digest(m);publish(dir,'bundle',root,m,MAX_NODE);return root;
+}
+export function readStreamingBundle(dir,root){
+ const m=readBounded(pathFor(dir,'bundle',root),MAX_NODE);assert.equal(digest(m),root);
+ exact(m,['version','scope','streamId','roots','start','midpoint','end']);
+ assert.equal(m.version,1);assert.equal(m.scope,scope);exact(m.roots,[...streams]);
+ const cp=id=>{
+  const c=readBounded(pathFor(dir,'checkpoint',id),MAX_ENVELOPE);
+  assert.equal(c.hash,id);assert.equal(digest(c.state),id);assert.equal(c.state.streamId,m.streamId);
+  assert.equal(c.state.inventory.version,1);assert.equal(c.state.consumption.version,1);
+  assert.equal(c.state.consumption.solventProvisioning,undefined);
+  assert.equal(c.state.inventory.revision,c.state.consumption.inventoryRevision);return c;
+ };
+ const start=cp(m.start),end=cp(m.end),midpoint=m.midpoint===null?null:cp(m.midpoint);
+ assert.equal(start.state.phase,'ready');assert.equal(start.state.tick,0);
+ assert.ok(['ready','failed'].includes(end.state.phase)&&end.state.tick>=start.state.tick);
+ if(midpoint)assert.ok(midpoint.state.phase==='ready'&&midpoint.state.tick>=start.state.tick&&midpoint.state.tick<=end.state.tick);
+ for(const k of streams){
+  const n=nodeAt(dir,m.roots[k]);assert.equal(n.config.stream,k);assert.equal(n.config.streamId,m.streamId);
+  assert.equal(n.count,end.state.positions[k]);assert.ok(start.state.positions[k]<=n.count);
+  if(midpoint)assert.ok(midpoint.state.positions[k]>=start.state.positions[k]&&midpoint.state.positions[k]<=n.count);
+ }
+ // Full chunk validation is still mandatory via openStreamingReader.
+ return {manifest:m,start,midpoint,end};
+}
