@@ -50,14 +50,30 @@ test('QA longer unseeded autonomous workloads with finite resources and repeat s
   assert.equal(a.report.provisionCalls,60*w.agents.length);assert.equal(a.report.failedTx,0);
   const replay=make(seed,args);for(let i=0;i<60;i++)stepWorld(replay);assert.equal(snapshot(w),snapshot(replay));
   const sources={water:w.waterSources.map(s=>s.availableKg),food:w.foodSources.map(s=>s.availableKg)};
-  reports.push({seed,resources:options,remainingSources:sources,digest:digest(w),...a.report});
+  const row={seed,resources:options,remainingSources:sources,digest:digest(w),...a.report};reports.push(row);
+  console.log('GAIA_QA_WORLD_SOLVENT_SEED',JSON.stringify(row));
  }
  console.log('GAIA_QA_WORLD_SOLVENT_AUTONOMOUS',JSON.stringify(reports));
+ // Separate favorable resource-rich scenario, not a replacement for the natural spawn tests.
+ // Starting positions are scenario setup only; no direct actions, decisions, seeded holdings or stock mutation.
+ for(const seed of [42,8080]){
+  const makeRich=()=>{const w=make(seed,{water:16,food:8,initial:{hunger:.95,thirst:.95,fatigue:0,condition:1},waterTurnover:{lossMilligramsPerHour:15625},adaptive:true,discovery:true,searchRecovery:true});
+   // All individuals begin on accessible source land and choose every action autonomously.
+   for(const a of w.agents){a.x=w.hub.x;a.y=w.hub.y;}return w;};
+  const w=makeRich(),a=auditWorldSolvent(w,20),r=a.report,copy=makeRich();for(let i=0;i<20;i++)stepWorld(copy);
+  assert.equal(snapshot(w),snapshot(copy));
+  console.log('GAIA_QA_WORLD_SOLVENT_RICH',JSON.stringify({seed,initialPlacement:'hub',remainingSources:{water:w.waterSources.map(s=>s.availableKg),food:w.foodSources.map(s=>s.availableKg)},digest:digest(w),...r}));
+  assert.ok(r.drinkSuccess>=2&&r.feedSuccess>=2&&r.positive>=2,'resource-rich autonomy must actually drink, feed and provision');
+  assert.ok(r.combinedIndividuals>=2,'at least two individuals must autonomously commit all three physical operations');
+ }
+
 });
 test('QA actual stale and later-individual staged transaction rejection preserve committed prefix',()=>{
  for(const failure of ['stale','later-transaction','event']){
   const w=make();seedActual(w);const a=auditWorldSolvent(w,1,{failure}),ids=sorted(w).map(x=>x.id);
-  assert.equal(a.report.completedTick,0);assert.equal(a.report.failure.phase,'provisioning');
+  assert.equal(a.report.completedTick,0);assert.equal(a.report.failure.phase,'provisioning');assert.equal(a.report.faultEvidence.length,1);
+  assert.equal(a.report.faultEvidence[0].kind,failure);
+  assert.equal(a.report.faultEvidence[0].message,failure==='stale'?'Stale inventory revision':failure==='event'?'QA event publication fault':'Unknown or retired sample ID: '+Number.MAX_SAFE_INTEGER);
   assert.equal(a.report.failure.agentId,failure==='later-transaction'?ids[1]:ids[0]);
   const first=sorted(w)[0];assert.equal(first.latestSolventProvisioning?.massNg,failure==='stale'?undefined:62500000000);
   if(failure==='later-transaction'){assert.equal(a.report.failedTx,1);assert.equal(first.lastOutcome.tick,1);assert.equal(w.consumption.getSolventProvisioning(ids[1]).throughMs,0);}
@@ -68,7 +84,7 @@ test('QA actual stale and later-individual staged transaction rejection preserve
 test('QA real second maintenance transaction rejection preserves first batch and completed tick',()=>{
  const w=make(42,{wasteMaintenance:maintenance});seedActual(w);
  const a=auditWorldSolvent(w,3,{failure:'maintenance'});
- assert.equal(a.report.completedTick,3);assert.equal(a.report.failure.phase,'maintenance');assert.equal(a.report.failedTx,1);
+ assert.equal(a.report.completedTick,3);assert.equal(a.report.failure.phase,'maintenance');assert.equal(a.report.failedTx,1);assert.equal(a.report.faultEvidence[0].message,'Unknown or retired sample ID: '+Number.MAX_SAFE_INTEGER);
  assert.equal(a.maintenance.at(-1).status,'partial-failure');assert.ok(a.maintenance.at(-1).combinations>0);
  console.log('GAIA_QA_WORLD_SOLVENT_MAINTENANCE_FAILURE',JSON.stringify(a.report));
 });
@@ -93,12 +109,12 @@ test('QA genuine allocator exhaustion on detached paired authority at actual Wor
    const detached=PhysicalInventory.restore({...live.inventory,nextSampleId:Number.MAX_SAFE_INTEGER});
    const copy=PhysicalConsumption.restore(detached,live.consumption);
    const before=capture(detached,copy),originals=detached.snapshot().samples;
-   assert.throws(()=>copy.provisionDigestiveSolvent(q),/integer/);assert.deepEqual(capture(detached,copy),before);
+   assert.throws(()=>copy.provisionDigestiveSolvent(q),{name:'RangeError',message:'Invalid inventory integer'});assert.deepEqual(capture(detached,copy),before);
    for(const x of originals)assert.equal(detached.get(x.sampleId),x);
    const ordinary=PhysicalInventory.restore(live.inventory),authority=PhysicalConsumption.restore(ordinary,live.consumption);
    const r=authority.provisionDigestiveSolvent(q);verifyProvision(live,capture(ordinary,authority),q,r,cfg);
    const real=fn.call(this,q);assert.deepEqual(real,r);assert.deepEqual(ordinary.snapshot(),inv.snapshot());assert.deepEqual(authority.snapshot(),c.snapshot());
-   const after=capture(ordinary,authority);assert.throws(()=>authority.provisionDigestiveSolvent(q));assert.deepEqual(capture(ordinary,authority),after);return real;
+   const after=capture(ordinary,authority);assert.throws(()=>authority.provisionDigestiveSolvent(q),{name:'RangeError',message:'Duplicate or noncontiguous provisioning interval'});assert.deepEqual(capture(ordinary,authority),after);return real;
   }return fn.call(this,q);
  };
  try{stepWorld(w);}finally{delete c.provisionDigestiveSolvent;}
