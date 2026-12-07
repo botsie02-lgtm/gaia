@@ -48,11 +48,10 @@ test('prospective partial dissolution has exact C/H/O and finite endpoint closur
  console.log('GAIA_PROSPECTIVE_DIGESTIVE_ENDPOINT',JSON.stringify({before:p.before,after:p.after,required,lost}));
 });
 test('repeated formation after serialized restore preserves retired IDs and lineage',()=>{
- const first=proposeDigestiveDissolution(fixture(),request());
- const restored=restoreCompositeProposal(copy(first.after));
+ const initial=fixture();initial.policy.minimumFreeSolventNg=0;
+ const first=proposeDigestiveDissolution(initial,request());
+ const secondInput=restoreCompositeProposal(copy(first.after));
  const next=request({expectedRevision:10,solventId:4});
- // permit consuming the last solvent in this independent scenario
- const secondInput={...restored,policy:{...restored.policy,minimumFreeSolventNg:0}};
  const p=proposeDigestiveDissolution(secondInput,next);
  assert.deepEqual(oracle(p.before),oracle(p.after));
  assert.deepEqual(p.retiredIds,[1,4]);assert.deepEqual(p.createdIds,[11]);
