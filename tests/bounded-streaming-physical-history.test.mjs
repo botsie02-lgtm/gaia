@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {performance} from 'node:perf_hooks';
 import {createHash} from 'node:crypto';
-import {createStreamingWriter,openStreamingReader} from '../scripts/bounded-streaming-physical-history.mjs';
+import {createStreamingWriter,openStreamingReader,publishStreamingBundle,readStreamingBundle} from '../scripts/bounded-streaming-physical-history.mjs';
 import {captureEvidence,restoreCheckpoint,verifyReferences,assertHistoryScope} from '../scripts/physical-history-evidence.mjs';
 import {captureWithMidpoint,positiveThermalWorld} from '../scripts/benchmark-physical-history.mjs';
 import {base,mixed,make,eager,conservative} from '../scripts/benchmark-integrated-maintenance.mjs';
@@ -65,7 +65,9 @@ function roundTrip(dir,captured){
    for(const t of readers.transactions.query({fromPosition:from,toPosition:to}))state=replayJournal(state,[t]);
    return state;
   }
-  const {start,end,midpoint}=captured;
+  const bundleRoot=publishStreamingBundle(dir,{streamId:captured.start.state.streamId,roots,start:captured.start,midpoint:captured.midpoint,end:captured.end});
+  const {start,end,midpoint}=readStreamingBundle(dir,bundleRoot);
+  assert.deepEqual(start,captured.start);assert.deepEqual(end,captured.end);assert.deepEqual(midpoint,captured.midpoint??null);
   const result=replay(start.state.inventory,1,end.state.positions.transactions);
   assert.deepEqual(result,end.state.inventory);
   // Existing paired restore only consumes length and the retained event suffix.
@@ -85,7 +87,7 @@ function roundTrip(dir,captured){
   // Full cross-stream audit remains intentionally materialized in this test.
   const ref=verifyReferences(Object.fromEntries(Object.entries(readers).map(([k,r])=>[k,[...r.query()]])),start.state.inventory.revision);
   assert.equal(ref.revision,end.state.inventory.revision);
-  console.log('GAIA_STREAM_EVIDENCE '+JSON.stringify({id:start.state.streamId,roots,stats,diskBytes:diskBytes(dir),revision:result.revision,digest:digest(result),failures:ref.failures,heat:captured.records.transactions.filter(t=>t.heatOutputs?.length===2).length}));
+  console.log('GAIA_STREAM_EVIDENCE '+JSON.stringify({id:start.state.streamId,bundleRoot,roots,stats,diskBytes:diskBytes(dir),revision:result.revision,digest:digest(result),failures:ref.failures,heat:captured.records.transactions.filter(t=>t.heatOutputs?.length===2).length}));
   return ref;
  }finally{for(const r of Object.values(readers))r.close();}
 }
