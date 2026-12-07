@@ -6,7 +6,7 @@ import { PhysicalInventory } from '../.sim-test/inventory/index.js';
 const Q=976562500;
 const pure=(sampleId,ownerId,materialId,phase,massKg,temperatureC=25)=>({sampleId,ownerId,materialId,phase,massKg,temperatureC});
 const food='digestive-food:7',water='metabolism-digestive-solvent:7',heat='prospective-heat:fixture';
-const fixture=()=>({version:1,kind:'prospective-digestive-inventory-scope',lifecycleId:'fixture:1',
+const fixture=()=>({schemaVersion:1,kind:'prospective-digestive-inventory-scope',lifecycleId:'fixture:1',
  revision:9,nextSampleId:10,policy:{individualId:7,heatOwnerId:heat,compositeCapacityNg:2e12,
  combinedCapacityNg:3e12,minimumFreeSolventNg:1},
  samples:[pure(1,food,'sucrose','solid',.25),pure(2,water,'water','liquid',.5),
@@ -81,7 +81,8 @@ test('restore rejects duplicate IDs, cursor regression, duplicated component ali
  s=>s.samples.find(h=>h.kind).massKg=.625,
  s=>s.samples.find(h=>h.kind).referenceId='gaia-local-direct-dissolution-v1',
  s=>s.samples.push(pure(2,water,'water','liquid',.5)),
- s=>s.samples.find(h=>h.kind).lineage.formedAtRevision=11];
+ s=>s.samples.find(h=>h.kind).lineage.formedAtRevision=11,
+ s=>s.samples.find(h=>h.kind).lineage.crystalId=4];
  for(const modify of cases){const s=copy(first.after);modify(s);assert.throws(()=>restoreCompositeProposal(s));}
  const s=copy(first.after),r=restoreCompositeProposal(s);s.samples[0].massKg=999;
  assert.equal(r.samples[0].massKg,.125);assert.ok(Object.isFrozen(r.samples));assert.ok(Object.isFrozen(r.samples.find(h=>h.kind).lineage));
@@ -90,5 +91,6 @@ test('rejects unsupported concentration rather than clipping; legacy pure invent
  const s=fixture();s.samples[1].massKg=.125;const before=copy(s);
  assert.throws(()=>proposeDigestiveDissolution(s,request()));assert.deepEqual(s,before);
  const inv=PhysicalInventory.initialize([{ownerId:food,materialId:'sucrose',phase:'solid',massKg:.25,temperatureC:25}]);
- const saved=inv.snapshot();assert.throws(()=>restoreCompositeProposal(saved));assert.deepEqual(inv.snapshot(),saved);
+ const saved=inv.snapshot();assert.throws(()=>restoreCompositeProposal(saved));
+ assert.throws(()=>PhysicalInventory.restore(restoreCompositeProposal(fixture())));assert.deepEqual(inv.snapshot(),saved);
 });
