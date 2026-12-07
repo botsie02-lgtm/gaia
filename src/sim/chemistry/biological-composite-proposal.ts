@@ -29,7 +29,7 @@ export interface DigestiveCompositePolicy {
   readonly minimumFreeSolventNg:number;
 }
 export interface CompositeSnapshotProposal {
-  readonly version:1;
+  readonly schemaVersion:1;
   readonly kind:'prospective-digestive-inventory-scope';
   readonly lifecycleId:string;
   readonly revision:number;
@@ -111,7 +111,7 @@ function holding(s:ProspectiveHolding,p:DigestiveCompositePolicy,revision:number
   if(food&&!isLegacyGridMassNg(ng))throw new RangeError('Off-grid retained crystal');
   return Object.freeze({...s});
 }
-export function scopedBalances(s:CompositeSnapshotProposal) {
+function balancesOfValidatedScope(s:CompositeSnapshotProposal) {
   const r=roles(s.policy);let crystal=0n,free=0n,bound=0n,dissolved=0n,heat=0n;
   for(const h of s.samples){
     if(composite(h)){bound+=BigInt(h.solventWaterNg);dissolved+=BigInt(h.dissolvedSucroseNg);}
@@ -124,8 +124,8 @@ export function scopedBalances(s:CompositeSnapshotProposal) {
 }
 /** Detach/validate a complete scoped proposal, not a production restore adapter. */
 export function restoreCompositeProposal(input:CompositeSnapshotProposal):CompositeSnapshotProposal {
-  exactFields(input,['version','kind','lifecycleId','revision','nextSampleId','policy','samples']);
-  if(input.version!==1||input.kind!=='prospective-digestive-inventory-scope'||!Array.isArray(input.samples))
+  exactFields(input,['schemaVersion','kind','lifecycleId','revision','nextSampleId','policy','samples']);
+  if(input.schemaVersion!==1||input.kind!=='prospective-digestive-inventory-scope'||!Array.isArray(input.samples))
     throw new RangeError('Invalid prospective snapshot kind');
   nonempty(input.lifecycleId);integer(input.revision,0);integer(input.nextSampleId);
   const p=policy(input.policy);
@@ -133,17 +133,29 @@ export function restoreCompositeProposal(input:CompositeSnapshotProposal):Compos
   const ids=new Set(samples.map(h=>h.sampleId)),retired=new Set<number>(),revisions=new Set<number>();
   if(ids.size!==samples.length||samples.some(h=>h.sampleId>=input.nextSampleId))
     throw new RangeError('Invalid prospective allocation cursor or duplicate ID');
+  const byId=new Map(samples.map(h=>[h.sampleId,h]));
+  const historicalRoles=new Map<number,string>();
+  const r=roles(p);
   for(const h of samples)if(composite(h)){
     const l=h.lineage;
+    for(const [id,role] of [[l.crystalId,r.food],[l.solventId,r.solvent],[l.heatId,r.heat]] as const){
+      const live=byId.get(id),previous=historicalRoles.get(id);
+      if((previous!==undefined&&previous!==role)||(live&&(composite(live)||live.ownerId!==role)))
+        throw new RangeError('Inconsistent historical participant role');
+      historicalRoles.set(id,role);
+    }
     if(ids.has(l.solventId)||retired.has(l.solventId)||revisions.has(l.formedAtRevision))
       throw new RangeError('Duplicate retired solvent or formation revision');
     retired.add(l.solventId);revisions.add(l.formedAtRevision);
   }
   const s=Object.freeze({...input,policy:p,samples:Object.freeze(samples)});
-  const b=scopedBalances(s);
+  const b=balancesOfValidatedScope(s);
   if(b.compositeNg>BigInt(p.compositeCapacityNg)||b.combinedNg>BigInt(p.combinedCapacityNg))
     throw new RangeError('Prospective owner capacity exceeded');
   return s;
+}
+export function scopedBalances(s:CompositeSnapshotProposal) {
+  return balancesOfValidatedScope(restoreCompositeProposal(s));
 }
 function pure(s:CompositeSnapshotProposal,id:number,ownerId:string):PersistentSample {
   const h=s.samples.find(v=>v.sampleId===id);
@@ -182,7 +194,7 @@ export function proposeDigestiveDissolution(input:CompositeSnapshotProposal,q:Fo
   if(remainingKg>0)records.push({...crystal,massKg:remainingKg});
   records.push(cooled,product);
   const after=restoreCompositeProposal({...before,revision,nextSampleId,samples:records});
-  const a=scopedBalances(before),b=scopedBalances(after);
+  const a=balancesOfValidatedScope(before),b=balancesOfValidatedScope(after);
   if(b.freeWaterNg<BigInt(before.policy.minimumFreeSolventNg))throw new RangeError('Free solvent reserve breached');
   if(a.combinedNg!==b.combinedNg||a.crystalNg+a.dissolvedNg!==b.crystalNg+b.dissolvedNg||
     a.freeWaterNg+a.boundWaterNg!==b.freeWaterNg+b.boundWaterNg||a.heatWaterNg!==b.heatWaterNg)
