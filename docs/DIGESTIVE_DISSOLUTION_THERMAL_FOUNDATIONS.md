@@ -1,7 +1,6 @@
-# Digestive dissolution thermal foundations — Physics Sprint 013 (preparatory)
+# Digestive dissolution thermal foundations — Physics Sprint 013
 
-Status: research and proposed contract only. No implementation approval or
-physical execution. Base 948d446fda8cb271f51b28f18931a7dc77c195ea.
+Status: isolated research diagnostics and proposed contract only. No physical execution. Base 948d446fda8cb271f51b28f18931a7dc77c195ea.
 PR #72 and #76 independently confirmed merged; their heads respectively
 b83b1af83c9a4f971f5df75cd8582df2a37c0bcf and
 a664f056a311da175de2167dfac7d29ae6758fba.
@@ -11,11 +10,11 @@ candidate physical dissolution and digestive reaction foundations.
 Combined CI 47739063109 job 146365805276 logs: 679/679, no failures,
 skips or cancellations, standalone typecheck and production build passed.
 Predecessor CI 46812260242 job 143225155899 logs: 640/640, same gates passed.
-Required post-merge main CI 47743831253 job 146380973433 was still running
-npm test at repeated inspections; typecheck/build pending. Do NOT begin
-implementation until that specific run is verified complete successfully.
-This document is not an implementation, and does not substitute combined CI
-or branch CI for that prerequisite. No changes to src, tests or World.
+Required post-merge main CI 47743831253 job 146380973433 initially ran
+npm test; independently rechecked completed success BEFORE source implementation.
+Actual job log: 679/679, zero failure/skip/cancel, standalone typecheck and
+Vite build passed (565 ms Vite build). Source and test additions only after
+this gate. No changes to existing modules, registry, or World.
 
 ## Evidence and reference compatibility
 
@@ -204,24 +203,31 @@ Validate rollback, replay, ordering, restoration, and numerical limits.
 This is a written coordination proposal; no assertion of specialist
 approval or direct communication.
 
-## Planned tests after main gate
+## Implemented diagnostics and remaining tests
 
-1. Independent literal IUPAC dilution values at 20/25/30 C, correct
-   sign, reversal only within documented direction/domain, reject
-   extrapolation and unknown fields. Distinguish both reference models.
+1. inspectBinaryDilution implements independent literal IUPAC dilution
+   values at 20/25/30 C and domain/direction rejection; integer milliK
+   and millionths of mol/kg. No concentration, heat of crystal dissolution,
+   reference migration, or reverse-direction model inferred.
 2. Positive 25 C endpoint and independently reconstructed heat; fixture
    above; exact m=2 boundary and one-ng excess, phase, reference,
    pressure, pure feed and numerical resolution guards.
-3. Finite donor positive, insufficient, wrong direction, aliased ID,
-   wrong owner, stale revision, no authorized route; actual settlement
-   remains disabled. Heat capacity/density and nonreference temperature
-   models only after independent source verification and explicit domain.
+3. planDigestiveThermalEndpoint verifies declared distinct stable IDs,
+   positive donor heat, sufficient capacity, finite movement, exact mass,
+   candidate reference and 25 C endpoint. Only uses inherited catalog
+   capacities (pinned 4182/1240) and describeSucroseSolution at 25 C.
+   No actual owner, registration, contact, revision or reserve verification;
+   those are later authoritative integration tests, not planner features.
+   Nonreference temperature budget, finite hydrolysis, conductance and
+   authorized heat explicitly null; usable metabolic energy zero.
 4. Independent analytic Cp integral and derivative checks if approved;
    never infer mixture Cp or finite hydrolysis.
 5. Deterministic frozen detached pure outputs, exact mass guards,
    unsupported/null states, zero usable energy. No World or production
    registry changes. Run npm test, npm run typecheck, npm run build;
    inspect actual push/PR job logs and report exact head, actual counts
-   and diagnostics. No new executable code or test results in this
-   preparatory document. All numerical examples are calculations,
+   and diagnostics. Six new tests in tests/digestive-dissolution-thermal.test.mjs.
+   Expected total 685; actual CI reported separately. Local checkout was
+   blocked by DNS resolution of github.com; GitHub Actions is the full-suite
+   execution environment. All numerical examples are calculations,
    not measured calorimetry or actual physical transactions.
