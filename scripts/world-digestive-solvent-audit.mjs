@@ -42,9 +42,9 @@ function balance(s,id){
  const b=sum(s,o.body),d=sum(s,o.digestive),a=sum(s,o.absorbed);
  return {bodyNg:Number(b),digestiveNg:Number(d),absorbedNg:Number(a),totalNg:Number(b+d+a)};
 }
-function selections(s,owner,budget,limit=Infinity){
+function selections(s,owner,budget,limit=Infinity,material=null){
  const out=[];let left=budget;
- for(const x of rows(s,owner)){if(left===0n||out.length===limit)break;const n=min(left,grid(x));out.push({sampleId:x.sampleId,massKg:Number(n)/1024});left-=n;}
+ for(const x of rows(s,owner)){if(left===0n||out.length===limit)break;if(material&&x.materialId!==material)continue;const n=min(left,grid(x));out.push({sampleId:x.sampleId,massKg:Number(n)/1024});left-=n;}
  return out;
 }
 function replace(a,id,value){return a.map(x=>x.agentId===id?value:x);}
@@ -68,7 +68,7 @@ function transfer(before,after,source,destination,selected,receipt,material){
   const remaining=x.massKg-q.massKg;assert.ok(remaining>=0);const id=remaining?next++:x.sampleId;
   if(remaining){expected.set(x.sampleId,{...x,massKg:remaining});created.push(id);}
   expected.set(id,{...x,sampleId:id,ownerId:destination,massKg:q.massKg});
-  moves.push({...q,transferredSampleId:id,beforeMassKg:x.massKg,remainingMassKg:remaining,temperatureC:x.temperatureC});ng+=massNg(q);
+  moves.push(receipt.kind==='provision-digestive-solvent'?{...q,transferredSampleId:id,beforeMassKg:x.massKg,remainingMassKg:remaining,temperatureC:x.temperatureC}:{sourceSampleId:q.sampleId,transferredSampleId:id,massKg:q.massKg});ng+=massNg(q);
  }
  assert.deepEqual(receipt.movements,moves);assert.equal(receipt.massKg,Number(ng)/1e12);
  assert.equal(after.inventory.revision,s.revision+(ng?1:0));assert.equal(receipt.inventoryRevision,after.inventory.revision);
@@ -108,7 +108,7 @@ function verifyAction(before,after,q,r,k){
  assert.ok(drink?b.sourceOwners.includes(source):b.nutrition.sources.some(x=>x.sourceOwnerId===source));
  assert.equal(q.expectedInventoryRevision,before.inventory.revision);assert.equal(q.sequence,(drink?body.lastSequence:nutrition.lastFeedingSequence)+1);
  const dose=massNg({massKg:q.massKg});assert.equal(dose%Q,0n);
- assert.equal(transfer(before,after,source,destination,selections(before.inventory,source,dose/Q),r,material),dose);
+ assert.equal(transfer(before,after,source,destination,selections(before.inventory,source,dose/Q,Infinity,material),r,material),dose);
  const need=drink?'thirst':'hunger',relief=Math.min(1,q.massKg*(drink?body.config.thirstReliefPerKg:nutrition.hungerReliefPerKg));
  const physiology={...body.physiology,[need]:Math.max(0,body.physiology[need]-relief)};
  assert.equal(r.mappedRelief,relief);assert.deepEqual(r.physiology,physiology);if(!drink)assert.equal(r.metabolicEnergyCreditedJ,0);
@@ -199,7 +199,8 @@ export function auditWorldSolvent(w,ticks,{failure=null,protectAfterFirst=false}
    assert.equal(e.details.inventoryRevisionBefore,last.revisionBefore);
    if(failure==='event'){attemptedFailure=true;throw Error('QA event publication fault');}
   }
-  const result=append.call(this,e);events.push(clone(e));return result;
+  const result=append.call(this,e);assert.equal(result.tick,e.tick);assert.equal(result.kind,e.kind);assert.deepEqual(result.details,e.details);
+  assert.equal(w.history.query().at(-1),result);events.push(clone(result));return result;
  };
  WasteMaintenance.prototype.run=function(q){
   assert.equal(w.enhancedTick.phase,'maintenance');assert.equal(w.enhancedTick.completedTick,w.tick);
@@ -233,6 +234,10 @@ export function auditWorldSolvent(w,ticks,{failure=null,protectAfterFirst=false}
  if(failure){assert.ok(attemptedFailure);assert.ok(thrown);assert.equal(w.enhancedTick.phase,'failed');const b=snapshot(w);assert.throws(()=>stepWorld(w));assert.throws(()=>executeAgentAction(w,w.agents[0],{kind:'idle'}));assert.equal(snapshot(w),b);}
  else assert.ifError(thrown);
  const final=read();assert.deepEqual(totals(final.inventory),initialTotals);verifyMass(initial.inventory,final.inventory);
+ const provisionEvents=events.filter(e=>e.kind==='biology.solvent_provisioned'),positives=calls.filter(x=>x.kind==='provisionDigestiveSolvent'&&!x.failed&&x.receipt.massNg>0);
+ assert.equal(provisionEvents.length,positives.length-(failure==='event'?1:0));
+ for(const [i,e] of provisionEvents.entries()){assert.equal(e.actorId,positives[i].id);assert.equal(e.details.inventoryRevision,positives[i].receipt.inventoryRevision);}
+ assert.deepEqual(w.history.query().filter(e=>events.some(x=>x.eventId===e.eventId)),events.slice(-w.history.capacity));
  const replay=replayJournal(initial.inventory,clone(txs));assert.deepEqual(replay,final.inventory);
  const partitions={};for(const x of final.inventory.samples.filter(x=>x.materialId==='water')){const role=x.ownerId.split(':')[0];partitions[role]=(partitions[role]??0n)+massNg(x);}
  const p=calls.filter(x=>x.kind==='provisionDigestiveSolvent'&&!x.failed),successful=k=>calls.filter(x=>x.kind===k&&!x.failed);
