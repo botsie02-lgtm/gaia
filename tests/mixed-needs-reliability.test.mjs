@@ -147,7 +147,7 @@ const project=(a,action,o)=>{
  ...(o.drinking?{drink:{targetId:action.targetId,sequence:o.drinking.sequence,relief:o.drinking.thirstRelief}}:{}),
  ...(o.kind==='move'?{movedTo:{x:a.x,y:a.y}}:{})};
 };
-function controller(c,mode,options={}){
+function controller(c,mode,options={},experiment=null){
  const w=make(c,{adaptive:false,discovery:false,searchRecovery:false,thermal:false,waterTurnover:false});
  const useMixed=mode==='M',useReliability=mode==='L',states=w.agents.map(a=>useReliability?createReliabilityState(a.id):useMixed?createMixedRecoveryState(a.id):createSearchRecoveryState(a.id));
  const ds=w.agents.map(a=>createDiscoveryState(a.id,w)),obs=observer(w),trace=w.agents.map(a=>({id:a.id,knownFood:0,knownWater:0,seenNoRouteFood:0,seenNoRouteWater:0,knownCoolingFood:0,knownCoolingWater:0,neglectDecisive:0,contextAwards:0,deliveryOffers:0,deliveryChosen:0,collectionDuringPause:0,returnMoves:0,loadedDisconnected:0,loadedRest:0,loadedTicks:0,fullTicks:0,harvests:0,delivered:0,landmarks:[],lastFood:null,lastWater:null}));
@@ -155,7 +155,7 @@ function controller(c,mode,options={}){
   w.tick++;
   const plans=w.agents.map((a,i)=>{
    const input=inputFor(w,a);ds[i]=observeDiscovery(ds[i],input.observation);
-   const p=useReliability?decideReliability(input,states[i],ds[i],{},{},options):useMixed?decideMixedRecovery(input,states[i],ds[i],{},{},options):decideSearchRecovery(input,states[i],ds[i]);
+   const p=useReliability?decideReliability(input,states[i],ds[i],{},experiment?.recovery??{},options):useMixed?decideMixedRecovery(input,states[i],ds[i],{},{},options):decideSearchRecovery(input,states[i],ds[i]);
    if(useMixed||useReliability){
     if(input.feeding&&input.feeding.freeCapacityKg<input.feeding.doseKg)assert.notEqual(p.selectedGoal,'obtain-food');
     if(input.drinking&&input.drinking.freeCapacityKg<input.drinking.doseKg)assert.notEqual(p.selectedGoal,'obtain-water');
@@ -194,7 +194,7 @@ function controller(c,mode,options={}){
      t['last'+key]=sig;
     }
    }
-   ds[i]=p.discoveryState;return p;
+   experiment?.before(w,a,input,p,i);ds[i]=p.discoveryState;return p;
   });
   for(const [i,a] of w.agents.entries()){
    const p=plans[i],f=w.feeding?w.consumption.getNutrition(a.id).lastFeedingSequence:null,
@@ -211,7 +211,7 @@ function controller(c,mode,options={}){
    if(f!==null)assert.equal(w.consumption.getNutrition(a.id).lastFeedingSequence,f+Number(o.kind==='feed'));
    if(d!==null)assert.equal(w.consumption.getBody(a.id).lastSequence,d+Number(o.kind==='drink'));
   }
-  w.deposits=w.deposits.filter(d=>d.amount>0);obs.step(plans);return plans;
+  w.deposits=w.deposits.filter(d=>d.amount>0);obs.step(plans);experiment?.after(w,plans,obs,states);return plans;
  });
  return {...r,...obs.report(),trace,progress:states.reduce((p,state)=>{const v=useReliability?state.mixed.recovery:useMixed?state.recovery:state;return {novel:p.novel+v.novelSurveys,approach:p.approach+v.approachingSurveys,repeated:p.repeated+v.repeatedSurveys};},{novel:0,approach:0,repeated:0}),digest:createHash('sha256').update(JSON.stringify({world:snapshot(w),states,ds})).digest('hex')};
 }
@@ -344,4 +344,125 @@ test('registered sub-dose resources do not invent availability and survey pauses
  }
  assert.ok(pauses>0);
  assert.equal(f.w.foodSources[0].availableKg,.0625);assert.equal(f.w.waterSources[0].availableKg,.25);
+});
+
+
+// Sprint 012: read-only observers and existing bounded tuning, no new World mode.
+// Global stocks are privileged diagnostic evidence only; never passed to a policy.
+function longObserver(c,recovery={}){
+ const individuals=new Map(),checkpoints=[];
+ const keys=['capacity','scarce','rest','unseen','seenNoRoute','cooling','notSelected','selected'];
+ function need(){return {urgent:0,counts:Object.fromEntries(keys.map(k=>[k,0])),positive:0,commits:0,zeroRelief:0,relief:0,kg:0,first:null,last:null,maxGap:0,gap:0,firstSight:null};}
+ function track(a){if(!individuals.has(a.id))individuals.set(a.id,{id:a.id,food:need(),water:need(),moves:0,searchMoves:0,repeatedSearch:0,seen:new Set(),visited:new Set([a.x+':'+a.y]),rejected:0,harvests:0,deliveries:0,deliveredUnits:0,fullTicks:0,loadedTicks:0,zeroTicks:0,priorCargo:0,forcedRest:0,deliveryOffers:0,deliveryChosen:0});return individuals.get(a.id);}
+ return {recovery,checkpoints,before(w,a,input,p){
+  const t=track(a);t.priorCargo=a.cargo.wood+a.cargo.stone;
+  t.deliveryOffers+=Number(!!p.delivery);t.deliveryChosen+=Number(!!p.delivery&&p.selectedGoal==='gather');
+  for(const [key,goal,contract,local,global] of [
+   ['food','obtain-food',input.feeding,input.observation.foodSources,w.foodSources],
+   ['water','obtain-water',input.drinking,input.observation.waterSources,w.waterSources]]){
+   if(!contract)continue;
+   const n=t[key],base=p.base.evaluations.find(e=>e.goal===goal),adj=p.evaluations.find(e=>e.goal===goal);
+   const sight=!!local?.some(v=>v.availableKg>=contract.doseKg);
+   if(sight)n.firstSight??=w.tick;
+   if(base.urgency<.55)continue;
+   n.urgent++;
+   // Mutually exclusive attribution, ordered by physical feasibility first.
+   // A dose somewhere does not establish reachability. A remembered requestable
+   // route need not be currently visible. Unknown is not global absence.
+   let reason=contract.freeCapacityKg<contract.doseKg?'capacity':
+    !global?.some(v=>v.availableKg>=contract.doseKg)?'scarce':
+    p.reason==='mandatory-rest'?'rest':
+    base.feasibility!=='requestable'?(sight?'seenNoRoute':'unseen'):
+    adj.score===null?'cooling':p.selectedGoal!==goal?'notSelected':'selected';
+   n.counts[reason]++;
+  }
+ },after(w,plans,obs,states){
+  for(const [i,a] of w.agents.entries()){
+   const t=track(a),o=a.lastOutcome,p=plans[i],base=p.base.evaluations.find(e=>e.goal===p.selectedGoal);
+   for(const tile of a.observation.terrain)t.seen.add(tile.x+':'+tile.y);
+   if(o.kind==='move'){t.moves++;if(base?.feasibility==='search-only'){t.searchMoves++;t.repeatedSearch+=Number(t.visited.has(a.x+':'+a.y));}}
+   t.visited.add(a.x+':'+a.y);
+   t.rejected+=Number(o.kind==='rejected');t.harvests+=Number(o.kind==='harvest');t.deliveries+=Number(o.kind==='deliver');
+   if(o.kind==='deliver')t.deliveredUnits+=t.priorCargo;
+   const cargo=a.cargo.wood+a.cargo.stone;t.loadedTicks+=Number(cargo>0);t.fullTicks+=Number(cargo===3);
+   t.zeroTicks+=Number(a.biology.condition===0);t.forcedRest+=Number(o.kind==='rest'&&o.reason==='mandatory-rest');
+   for(const [key,receipt,contract,relief] of [
+    ['food',o.feeding,w.feeding,o.feeding?.hungerRelief],
+    ['water',o.drinking,w.drinking,o.drinking?.thirstRelief]]){
+    if(!contract)continue;
+    const n=t[key];
+    if(receipt){n.commits++;n.kg+=receipt.massKg;n.relief+=relief;n.zeroRelief+=Number(relief===0);}
+    if(relief>0){n.positive++;n.first??=w.tick;n.last=w.tick;n.gap=0;}
+    else {n.gap++;n.maxGap=Math.max(n.maxGap,n.gap);}
+   }
+  }
+  if(![200,600,1000].includes(w.tick)&&w.tick!==c.ticks)return;
+  const rows=w.agents.map((a,i)=>{
+   const {seen,visited,priorCargo,...t}=track(a),state=states[i].mixed?.recovery??states[i].recovery??states[i];
+   for(const n of [t.food,t.water])assert.equal(Object.values(n.counts).reduce((a,b)=>a+b,0),n.urgent);
+   return {...t,food:{...t.food,counts:{...t.food.counts}},water:{...t.water,counts:{...t.water.counts}},
+    seen:seen.size,visited:visited.size,condition:a.biology.condition,hunger:a.biology.hunger,thirst:a.biology.thirst,
+    fatigue:a.biology.fatigue,cargo:a.cargo.wood+a.cargo.stone,
+    foodHeldKg:w.feeding?w.consumption.digestiveMassKg(a.id):null,
+    waterHeldKg:w.drinking?w.consumption.reservoirMassKg(a.id):null,
+    survey:{novel:state.novelSurveys,approach:state.approachingSurveys,repeated:state.repeatedSurveys}};
+  });
+  const sum=fn=>rows.reduce((n,a)=>n+fn(a),0),stock=sources=>sources?.map(s=>({id:s.id,kg:s.availableKg}))??[];
+  checkpoints.push({tick:w.tick,seconds:w.tick*w.tickDurationSeconds,
+   foodSources:stock(w.foodSources),waterSources:stock(w.waterSources),
+   bothPositive:rows.filter(a=>a.food.positive&&a.water.positive).length,
+   repeatBoth:rows.filter(a=>a.food.positive>1&&a.water.positive>1).length,
+   feedPositive:sum(a=>a.food.positive),drinkPositive:sum(a=>a.water.positive),
+   meanCondition:sum(a=>a.condition)/rows.length,minCondition:Math.min(...rows.map(a=>a.condition)),
+   zeroCondition:rows.filter(a=>a.condition===0).length,fullTicks:sum(a=>a.fullTicks),
+   deliveredUnits:sum(a=>a.deliveredUnits),rejected:sum(a=>a.rejected),individuals:rows});
+ }};
+}
+function longLayout(seed,layout,ticks=1000){
+ const p=near(seed),far=distant(seed,40),fp=layout==='reversed'||layout==='distant-both'?far:p,
+  wp=layout==='near-both'||layout==='reversed'?p:far;
+ // Larger but finite scenario capacities permit repeated ingestion; no
+ // modeled metabolism, turnover, automatic replenishment or arbitrary relief.
+ return {...mixed,seed,ticks,feeding:{...food,digestiveCapacityKg:1,sources:[{...food.sources[0],x:fp.x,y:fp.y,massKg:16}]},
+  drinking:{...water,bodyCapacityKg:2,sources:[{...water.sources[0],x:wp.x,y:wp.y,massKg:40}]}};
+}
+const longCases=[
+ ['development-31415-separated',longLayout(31415,'separated')],
+ ['development-31415-reversed',longLayout(31415,'reversed')],
+ ['development-near-both-42',longLayout(42,'near-both')],
+ ['regression-8080-separated',longLayout(8080,'separated')],
+ ['regression-8080-reversed',longLayout(8080,'reversed')],
+ ['regression-73-distant-both',longLayout(73,'distant-both',600)],
+ ['validation-1777-separated',longLayout(1777,'separated',600)],
+ ['validation-27183-reversed',longLayout(27183,'reversed',600)],
+];
+test('Sprint012 long-duration matched diagnostic and bounded survey-budget experiment',()=>{
+ for(const [label,c] of longCases){
+  const runs={};
+  // Fixed before observing new validation. Change only existing hard survey
+  // horizon 48 -> 72; retain stall limit, pause, authority and reliability defaults.
+  for(const [name,mode,recovery] of [['M','M',{}],['L','L',{}],['L72','L',{maxSurveyMoves:72}]]){
+   const observer=longObserver(c,recovery),r=controller(c,mode,{},observer);
+   assert.equal(observer.checkpoints.at(-1).tick,c.ticks);
+   const final=observer.checkpoints.at(-1);
+   assert.equal(final.individuals.reduce((n,a)=>n+a.food.commits,0),r.feeds);
+   assert.equal(final.individuals.reduce((n,a)=>n+a.water.commits,0),r.drinks);
+   assert.equal(final.fullTicks,r.fullTicks);assert.equal(final.deliveredUnits,r.delivered);
+   assert.equal(final.zeroCondition,r.zeroCondition);assert.equal(final.rejected,r.rejected);
+   runs[name]={checkpoints:observer.checkpoints,summary:summary(r),digest:r.digest};
+   for(const checkpoint of observer.checkpoints)
+    console.log('GAIA_LONG_SURVIVAL '+JSON.stringify({label,seed:c.seed,mode:name,...checkpoint}));
+  }
+  console.log('GAIA_LONG_COMPARISON '+JSON.stringify({label,seed:c.seed,ticks:c.ticks,runs:Object.fromEntries(Object.entries(runs).map(([k,v])=>[k,{summary:v.summary,digest:v.digest}]))}));
+ }
+});
+test('Sprint012 scarce stock and saturated capacity remain distinct diagnostic categories',()=>{
+ const p=near(42),c={...longLayout(42,'near-both',200),
+  feeding:{...food,digestiveCapacityKg:.125,sources:[{...food.sources[0],...p,massKg:.125}]},
+  drinking:{...water,bodyCapacityKg:.5,sources:[{...water.sources[0],...p,massKg:.5}]}};
+ const obs=longObserver(c,{maxSurveyMoves:72}),r=controller(c,'L',{},obs);
+ assert.ok(r.feeds<=1&&r.drinks<=1);
+ const final=obs.checkpoints.at(-1);
+ assert.ok(final.individuals.some(a=>a.food.counts.scarce>0||a.water.counts.scarce>0));
+ console.log('GAIA_LONG_SCARCITY '+JSON.stringify(final));
 });

@@ -161,6 +161,10 @@ export class SolventTransport {
     return solventMassNg(this.#inventory,this.#config.agentId,role(r),this.#capacity(r));
   }
   massNg(r: SolventRole): number { return this.#massNg(r); }
+  /** Read-only pairing guard for independent selection policies. */
+  assertPairedInventory(inventory: PhysicalInventory): void {
+    if (inventory !== this.#inventory) throw new RangeError('Mismatched paired transport inventory');
+  }
   snapshot(): SolventTransportSnapshot {
     for (const c of this.#config.compartments) this.#massNg(c.role);
     return Object.freeze({version:1,config:this.#config,inventoryRevision:this.#inventory.revision,throughMs:this.#throughMs});

@@ -446,9 +446,12 @@ function harvest(world: World, agent: Agent, deposit: Deposit): ResolvedAction {
 export function executeAgentAction(world: World, agent: Agent, action: AgentAction): ResolvedAction {
   if(world.enhancedTick?.phase==='failed') throw new Error('Partially completed World is halted');
   if(world.enhancedTick?.phase==='maintenance') throw new Error('Actions prohibited during waste maintenance');
-  if(world.digestiveSolvent&&world.enhancedTick?.phase!=='ready'&&
-    (world.enhancedTick?.phase!=='action'||world.enhancedTick.agentId!==agent.id))
+  if(world.digestiveSolvent&&world.enhancedTick?.phase!=='ready')
     throw new Error('Actions prohibited during protected World stage');
+  return executeSelectedAction(world,agent,action);
+}
+/** The tick's private execution path; public direct actions cannot reenter it. */
+function executeSelectedAction(world: World, agent: Agent, action: AgentAction): ResolvedAction {
   if ((world.resourceMode === 'physical' || world.biology) &&
       (!world.agents.includes(agent) || !validPhysicalPosition(world, agent)))
     return resolved(world, agent, action.kind, 'rejected', 'invalid-agent');
@@ -514,7 +517,7 @@ function knowledgeTick(world: World): void {
   }
   for (const agent of agents) {
     if(world.enhancedTick){world.enhancedTick.phase='action';world.enhancedTick.agentId=agent.id;}
-    const outcome = agent.decision ? executeAgentAction(world, agent, agent.decision.action) :
+    const outcome = agent.decision ? executeSelectedAction(world, agent, agent.decision.action) :
       resolved(world, agent, 'idle');
     completeAgentTick(world, agent, outcome);
   }

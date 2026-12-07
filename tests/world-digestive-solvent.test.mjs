@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {performance} from 'node:perf_hooks';
+import {WasteMaintenance} from '../.sim-test/inventory/maintenance/index.js';
+import {verifyMaintenanceBoundary} from '../.sim-test/inventory/maintenance/verify.js';
+import {setWorldWasteMaintenanceProtections} from '../.sim-test/world-waste-maintenance.js';
+import {createPhysicalAudit} from '../.sim-test/diagnostics/physical-audit.js';
+import {auditCompletedWorld} from '../scripts/integrated-maintenance-audit.mjs';
 import {createWorld,stepWorld,snapshot,executeAgentAction} from '../.sim-test/world.js';
 import {individualDrinking} from '../.sim-test/world-drinking.js';
 import {SUCROSE_FOOD_PROFILE as F} from '../.sim-test/biology/consumption/index.js';
@@ -32,6 +37,30 @@ function verifyAdjacent(before,after,q,r){
  assert.equal(q.expectedInventoryRevision,before.inventory.revision);
  assert.equal(r.agentId,q.agentId);assert.equal(r.startMs,q.startMs);assert.equal(r.endMs,q.endMs);
  const expected=new Map(before.inventory.samples.map(s=>[s.sampleId,s]));
+ assert.equal(r.sourceOwnerId,'body-water:'+q.agentId);
+ assert.equal(r.destinationOwnerId,'metabolism-digestive-solvent:'+q.agentId);
+ assert.equal(r.materialId,'water');assert.equal(r.phase,'liquid');
+ // Independently derive whole-quanta demand and stable-ID selections for the
+ // controlled default-policy fixture. Do not call the production planner.
+ const Q=976562500n,ss=before.inventory.samples;
+ const owned=(owner)=>ss.filter(s=>s.ownerId===owner);
+ const mass=(owner)=>owned(owner).reduce((n,s)=>n+ng(s),0n);
+ const body=mass(r.sourceOwnerId),digestive=mass(r.destinationOwnerId);
+ const food=mass('digestive-food:'+q.agentId);
+ const state=before.consumption.solventProvisioning.individuals.find(a=>a.agentId===q.agentId);
+ const carry=before.consumption.waterTurnover.individuals.find(a=>a.agentId===q.agentId).carryNumerator;
+ const min=(...a)=>a.reduce((n,x)=>x<n?x:n);
+ const max=(a,b)=>a>b?a:b;
+ const target=min(food,250000000000n,BigInt(state.digestiveCapacityNg));
+ let need=min(max(0n,target-digestive)/Q,(BigInt(state.digestiveCapacityNg)-digestive)/Q,
+  max(0n,body/Q-BigInt(Math.max(64,carry>0?1:0))),
+  BigInt(state.rateNgPerHour)*BigInt(q.endMs-q.startMs)/(3600000n*Q));
+ const selections=[];
+ for(const s of owned(r.sourceOwnerId).sort((a,b)=>a.sampleId-b.sampleId)){
+  if(need===0n||selections.length===64)break;
+  const take=min(need,ng(s)/Q);selections.push({sampleId:s.sampleId,massKg:Number(take)/1024});need-=take;
+ }
+ assert.deepEqual(q.selections,selections);
  let next=before.inventory.nextSampleId,moved=0n;
  for(const [i,sel] of q.selections.entries()){
   const s=expected.get(sel.sampleId),m=r.movements[i];
@@ -46,6 +75,10 @@ function verifyAdjacent(before,after,q,r){
   moved+=ng({massKg:sel.massKg});
  }
  assert.equal(r.movements.length,q.selections.length);assert.equal(BigInt(r.massNg),moved);
+ assert.equal(r.massKg,Number(moved)/1e12);
+ const absorbed=mass('metabolism-absorbed-nutrients:'+q.agentId);
+ assert.deepEqual(r.after,{bodyNg:Number(body-moved),digestiveNg:Number(digestive+moved),
+  absorbedNg:Number(absorbed),totalNg:Number(body+digestive+absorbed)});
  assert.deepEqual(after.inventory.samples,[...expected.values()].sort((a,b)=>a.sampleId-b.sampleId));
  assert.equal(after.inventory.nextSampleId,next);
  const revision=before.inventory.revision+(moved>0n?1:0);
@@ -134,4 +167,69 @@ test('repeat snapshots and diagnostic performance cost',()=>{
  }
  assert.equal(results[1].snapshot,results[2].snapshot);
  console.log('GAIA_WORLD_SOLVENT_COST',JSON.stringify(results.map(({snapshot,...r})=>r)));
+});
+
+const maintenance={isolatedWaste:true,cadenceTicks:3,minFragmentsPerOwner:2,maxOwners:4,maxPairs:32,maxPairsPerOwner:8,protectedSampleIds:[]};
+test('enabled solvent and real waste maintenance preserve adjacent identities and a protected live fragment',()=>{
+ const w=make({wasteMaintenance:maintenance,thermal:true,adaptive:true,discovery:true,searchRecovery:true});
+ seedActual(w);const inv=w.physicalInventory,c=w.consumption,first=sorted(w)[0];
+ stepWorld(w);
+ const protectedSample=inv.forOwner('waste-water:'+first.id)[0];assert.ok(protectedSample);
+ setWorldWasteMaintenanceProtections(w,[protectedSample.sampleId]);
+ const capture=()=>({...pair(w),cursor:w.wasteMaintenanceState.cursor});
+ const original=WasteMaintenance.prototype.run,observed=[];
+ WasteMaintenance.prototype.run=function(q){
+  assert.equal(w.enhancedTick.phase,'maintenance');assert.equal(w.enhancedTick.completedTick,w.tick);
+  assert.ok(w.agents.every(a=>a.lastOutcome?.tick===w.tick&&!a.adaptiveState?.pending&&!a.recoveryState?.pending&&
+   c.getSolventProvisioning(a.id).throughMs===w.tick*3600000));
+  assert.throws(()=>stepWorld(w),/boundary/);
+  assert.throws(()=>executeAgentAction(w,first,{kind:'idle'}),/maintenance/);
+  const before=capture(),r=original.call(this,q),after=capture();
+  const v=verifyMaintenanceBoundary(before,after,q,r);
+  assert.equal(v.combinations,r.combinations);
+  assert.deepEqual(q.protectedSampleIds,[protectedSample.sampleId]);
+  assert.ok(!r.retiredIds.includes(protectedSample.sampleId));
+  assert.deepEqual(inv.get(protectedSample.sampleId),protectedSample);
+  for(const s of after.inventory.samples){assert.deepEqual(inv.get(s.sampleId),s);}
+  for(const owner of new Set(after.inventory.samples.map(s=>s.ownerId)))
+   assert.deepEqual(inv.forOwner(owner),after.inventory.samples.filter(s=>s.ownerId===owner));
+  const nonWaste=s=>s.inventory.samples.filter(x=>!x.ownerId.startsWith('waste-water:'));
+  assert.deepEqual(nonWaste(after),nonWaste(before));
+  for(const material of ['water','sucrose'])assert.equal(total(before.inventory.samples,material),total(after.inventory.samples,material));
+  observed.push({tick:w.tick,combinations:v.combinations,revisionDelta:v.revisionDelta,
+   sampleDelta:v.sampleDelta,energyErrorJ:v.energyErrorJ,retired:r.retiredIds,created:r.createdIds});return r;
+ };
+ try{stepWorld(w);stepWorld(w);}finally{WasteMaintenance.prototype.run=original;}
+ assert.equal(observed.length,1);assert.ok(observed[0].combinations>0);
+ assert.equal(w.enhancedTick.phase,'ready');
+ assert.equal(total(inv.snapshot().samples,'water'),500000000000n);
+ assert.equal(total(inv.snapshot().samples,'sucrose'),250000000000n);
+ console.log('GAIA_WORLD_SOLVENT_MAINTENANCE',JSON.stringify({observed,protectedId:protectedSample.sampleId,
+  waterNg:Number(total(inv.snapshot().samples,'water')),sucroseNg:Number(total(inv.snapshot().samples,'sucrose'))}));
+});
+test('sub-grid rate advances no-op cursors, with bounded event retention and protected stage rejection',()=>{
+ const w=make({tickDurationSeconds:1,eventCapacity:1});seedActual(w);
+ const c=w.consumption,inv=w.physicalInventory,orig=c.provisionDigestiveSolvent;
+ let calls=0;
+ c.provisionDigestiveSolvent=function(q){
+  const a=w.agents.find(x=>x.id===q.agentId);
+  assert.throws(()=>executeAgentAction(w,a,{kind:'idle'}),/protected World stage/);
+  const before=inv.snapshot(),r=orig.call(this,q);
+  assert.equal(r.status,'no-op');assert.equal(r.inventoryReceipt,null);assert.deepEqual(inv.snapshot(),before);
+  calls++;return r;
+ };
+ for(let i=0;i<3;i++)stepWorld(w);
+ assert.equal(calls,42);assert.equal(w.history.query({kind:'biology.solvent_provisioned'}).length,0);
+ for(const a of w.agents){assert.equal(c.getSolventProvisioning(a.id).throughMs,3000);assert.equal(a.latestSolventProvisioning.status,'no-op');}
+ assert.ok(w.history.size<=1);
+});
+test('unsupported physical and integrated maintenance observers reject before attaching wrappers',()=>{
+ const w=make({wasteMaintenance:maintenance});
+ const c=w.consumption,inv=w.physicalInventory;
+ const originals=[c.drink,c.feed,c.advanceWaterTurnover,c.advanceIndividual,inv.transact,WasteMaintenance.prototype.run,w.history.append];
+ const before=snapshot(w);
+ assert.throws(()=>createPhysicalAudit(w),/solvent/);
+ assert.throws(()=>auditCompletedWorld(w,3),/solvent/);
+ assert.deepEqual([c.drink,c.feed,c.advanceWaterTurnover,c.advanceIndividual,inv.transact,WasteMaintenance.prototype.run,w.history.append],originals);
+ assert.equal(snapshot(w),before);
 });
