@@ -19,6 +19,7 @@ const eq=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 function check(ok:unknown,m:string):asserts ok{if(!ok)throw Error('Integrated feeding audit: '+m);}
 const recoveryScope='excludes search-recovery arbitration; use a dedicated recovery-enabled feeding audit';
 function requireLegacyArbitration(w:World):void {
+ check(!w.digestiveSolvent,'excludes digestive solvent provisioning');
  check(w.wasteMaintenance===undefined,'excludes waste maintenance');
  check(w.searchRecovery===undefined,recoveryScope);
 }

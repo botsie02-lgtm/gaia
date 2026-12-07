@@ -27,6 +27,8 @@ import { createDrinkingConfig, allocateWaterSources, initializeDrinking, individ
 import {createFeedingConfig,allocateFoodSources,individualFeeding,executeFeed} from './world-feeding.js';
 import type { WorldFeedingOptions } from './world-feeding.js';
 import type { WorldDrinkingOptions } from './world-drinking.js';
+import {createWorldSolventConfig,initializeWorldSolvent,assertWorldSolventBoundary} from './world-digestive-solvent.js';
+import type {WorldDigestiveSolventOptions} from './world-digestive-solvent.js';
 import { createWorldTurnover, initializeAdaptive, planAdaptive, preflightEnhancedTick } from './world-survival.js';
 import {createWorldWasteMaintenanceConfig,initializeWorldWasteMaintenance,runWorldWasteMaintenance,preflightWorldWasteMaintenance} from './world-waste-maintenance.js';
 import type { WorldWasteMaintenanceOptions } from './world-waste-maintenance.js';
@@ -59,6 +61,7 @@ export interface WorldOptions {
   readonly drinking?: false | WorldDrinkingOptions;
   readonly feeding?: false | WorldFeedingOptions;
   readonly waterTurnover?: false | WorldTurnoverOptions;
+  readonly digestiveSolvent?: false | WorldDigestiveSolventOptions;
   readonly wasteMaintenance?: false | WorldWasteMaintenanceOptions;
   readonly adaptive?: boolean;
   readonly discovery?: boolean;
@@ -136,6 +139,10 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
   const waterTurnover = options.waterTurnover === undefined || options.waterTurnover === false ? undefined :
     createWorldTurnover(options.waterTurnover,tickDurationSeconds);
   if (waterTurnover && !drinking) throw new RangeError('Water turnover requires physical drinking');
+  const digestiveSolvent=options.digestiveSolvent===undefined||options.digestiveSolvent===false?undefined:
+    createWorldSolventConfig(options.digestiveSolvent);
+  if(digestiveSolvent&&(!drinking||!feeding||!waterTurnover||!biology||resourceMode!=='physical'||agentMode!=='motivated'))
+    throw new RangeError('Digestive solvent requires physical motivated feeding, drinking, biology and turnover');
   const wasteMaintenance=options.wasteMaintenance===undefined||options.wasteMaintenance===false?undefined:
     createWorldWasteMaintenanceConfig(options.wasteMaintenance);
   if(wasteMaintenance&&!waterTurnover)throw new RangeError('Waste maintenance requires physical water turnover');
@@ -151,6 +158,7 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
     ...(drinking ? { drinking } : {}),
     ...(feeding ? { feeding } : {}),
     ...(waterTurnover ? {waterTurnover} : {}),
+    ...(digestiveSolvent ? {digestiveSolvent} : {}),
     ...(adaptive ? {adaptive:true as const} : {}),
     ...(discovery ? {discovery:true as const} : {}),
     ...(searchRecovery ? {searchRecovery:DEFAULT_SEARCH_RECOVERY} : {}),
@@ -242,6 +250,7 @@ export function createWorld(seed = 12345, options: WorldOptions = {}): World {
   if(world.enhancedTick) Object.defineProperty(world,'enhancedTick',{value:world.enhancedTick,enumerable:true});
   if (resourceMode === 'physical') initializePhysicalWorld(world);
   if (drinking || feeding) initializeDrinking(world);
+  if(digestiveSolvent)initializeWorldSolvent(world);
   if(wasteMaintenance)initializeWorldWasteMaintenance(world,wasteMaintenance);
   return world;
 }
@@ -437,6 +446,9 @@ function harvest(world: World, agent: Agent, deposit: Deposit): ResolvedAction {
 export function executeAgentAction(world: World, agent: Agent, action: AgentAction): ResolvedAction {
   if(world.enhancedTick?.phase==='failed') throw new Error('Partially completed World is halted');
   if(world.enhancedTick?.phase==='maintenance') throw new Error('Actions prohibited during waste maintenance');
+  if(world.digestiveSolvent&&world.enhancedTick?.phase!=='ready'&&
+    (world.enhancedTick?.phase!=='action'||world.enhancedTick.agentId!==agent.id))
+    throw new Error('Actions prohibited during protected World stage');
   if ((world.resourceMode === 'physical' || world.biology) &&
       (!world.agents.includes(agent) || !validPhysicalPosition(world, agent)))
     return resolved(world, agent, action.kind, 'rejected', 'invalid-agent');
@@ -555,10 +567,12 @@ export function stepWorld(world: World): void {
   const p=world.enhancedTick;
   if(!p){stepWorldInternal(world);return;}
   preflightEnhancedTick(world);
+  assertWorldSolventBoundary(world,world.tick);
   if(world.wasteMaintenance)preflightWorldWasteMaintenance(world);
   p.phase='planning';
   try {
     stepWorldInternal(world);
+    assertWorldSolventBoundary(world,world.tick);
     p.completedTick=world.tick;p.agentId=null;
     if(world.wasteMaintenance&&world.tick%world.wasteMaintenance.cadenceTicks===0){
       p.phase='maintenance';
