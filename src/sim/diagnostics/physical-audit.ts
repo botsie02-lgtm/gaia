@@ -24,6 +24,7 @@ function energySum(samples: readonly PersistentSample[]) {
   return sum;
 }
 export function createPhysicalAudit(initial: World) {
+  if(initial.digestiveSolvent)throw new RangeError('Physical audit excludes digestive solvent provisioning');
   if(initial.wasteMaintenance!==undefined)throw new RangeError('Physical audit excludes waste maintenance');
   if (!initial.physicalInventory || !initial.physicalConfig || initial.tick !== 0) throw new RangeError('Expected fresh physical World');
   const inventory = initial.physicalInventory;

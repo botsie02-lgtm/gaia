@@ -5,6 +5,8 @@ import { PhysicalConsumption } from './biology/consumption/index.js';
 import { resourceOwnerId } from './resource-actions/index.js';
 import { resolved } from './world-biology.js';
 import { nutritionRegistration, bindFoodSources } from './world-feeding.js';
+import { solventRegistration } from './world-digestive-solvent.js';
+import { CONSUMPTION_QUANTUM_NG } from './biology/metabolism/compartments.js';
 import { turnoverRegistration } from './world-survival.js';
 import type { ResolvedAction } from './world-biology.js';
 
@@ -60,7 +62,7 @@ export function initializeDrinking(world: World): void {
   const authority = PhysicalConsumption.initialize(inventory,
     (world.waterSources ?? []).map(s => resourceOwnerId('deposit', s.id)),
     world.agents.map(a => ({ agentId: a.id, physiology: world.biology!.initial,
-      config: { capacityKg: cfg?.bodyCapacityKg ?? 0, thirstReliefPerKg: cfg?.thirstReliefPerKg ?? 0 } })), turnoverRegistration(world), nutritionRegistration(world));
+      config: { capacityKg: cfg?.bodyCapacityKg ?? 0, thirstReliefPerKg: cfg?.thirstReliefPerKg ?? 0 } })), turnoverRegistration(world), nutritionRegistration(world), solventRegistration(world));
   Object.defineProperty(world, 'consumption', { value: authority, enumerable: true });
   for (const source of world.waterSources ?? []) {
     Object.defineProperty(source, 'availableKg', { get: () =>
@@ -81,8 +83,13 @@ export function initializeDrinking(world: World): void {
 export function individualDrinking(world: World, agent: Agent) {
   const body = world.consumption?.getBody(agent.id);
   if (!body || !world.drinking) return undefined;
+  let freeCapacityKg=body.config.capacityKg-world.consumption!.reservoirMassKg(agent.id);
+  if(world.digestiveSolvent){
+    const c=world.consumption!,state=c.getSolventProvisioning(agent.id),water=c.retainedWaterBalances(agent.id);
+    freeCapacityKg=Math.min(freeCapacityKg,Math.floor((state.totalWaterCapacityNg-water.totalNg)/CONSUMPTION_QUANTUM_NG)/1024);
+  }
   return Object.freeze({ doseKg: world.drinking.doseKg,
-    freeCapacityKg: body.config.capacityKg - world.consumption!.reservoirMassKg(agent.id),
+    freeCapacityKg,
     sequence: body.lastSequence + 1 });
 }
 

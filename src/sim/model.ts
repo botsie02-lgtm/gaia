@@ -25,6 +25,8 @@ import type { WorldBiologyConfig, ResolvedAction } from './world-biology.js';
 import type { PhysicalConsumption } from './biology/consumption/index.js';
 import type { WorldFeedingOptions } from './world-feeding.js';
 import type { FoodProfile } from './biology/nutrition/index.js';
+import type {WorldDigestiveSolventOptions} from './world-digestive-solvent.js';
+import type {SolventProvisioningReceipt} from './biology/consumption/index.js';
 import type { WorldDrinkingOptions } from './world-drinking.js';
 import type { SearchRecoveryState, SearchRecoveryFeedback, RecoveryTuning } from './agents/motivations/search-recovery.js';
 import type { RecoveryArbitration } from './world-search-recovery.js';
@@ -67,6 +69,7 @@ export interface Agent extends Position {
   motivation?: MotivationEvaluation;
   /** Last completed tick, not an intention or direct executor call. */
   lastOutcome?: ResolvedAction;
+  readonly latestSolventProvisioning?: SolventProvisioningReceipt;
   id: number;
   kind: 'agent';
   faction: Faction;
@@ -107,6 +110,7 @@ export interface World {
   readonly feeding?: WorldFeedingOptions;
   readonly foodSources?: readonly FoodSource[];
   readonly waterTurnover?: WorldTurnoverConfig;
+  readonly digestiveSolvent?: WorldDigestiveSolventOptions;
   readonly wasteMaintenance?: WorldWasteMaintenanceOptions;
   readonly wasteMaintenanceState?: WorldWasteMaintenanceState;
   readonly adaptive?: true;

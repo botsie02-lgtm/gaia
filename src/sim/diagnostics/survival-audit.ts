@@ -41,6 +41,7 @@ function activity(kind:string,status:'succeeded'|'failed',w:World):ActivityOutco
 /** Wrap real synchronous calls on this instance only. Caller must detach in finally.
  * Count actual calls, not receipts inferred from a completed tick. */
 export function attachSurvivalObserver(w:World) {
+ if(w.digestiveSolvent)throw new RangeError('Survival audit excludes digestive solvent provisioning');
  if(w.wasteMaintenance!==undefined)throw new RangeError('Survival audit excludes waste maintenance');
  const c=w.consumption!, inv=w.physicalInventory!;
  check(c&&inv,'missing authority');
@@ -114,6 +115,7 @@ export interface SurvivalAuditConfig extends Omit<WorldOptions,'agentMode'|'reso
 /** Completed-tick replay is not an adjacent operation audit. Water-only lineage
  * permits unrelated resource allocations between commits, but no water thermal contacts. */
 export function auditSurvivalWorld(w:World,ticks:number,adjacent=false){
+ check(!w.digestiveSolvent,'excludes digestive solvent provisioning');
  check(w.wasteMaintenance===undefined,'excludes waste maintenance');
  check(!w.searchRecovery,'Survival audit excludes search-recovery arbitration; use actual nutrition/turnover boundaries');
  check(w.tick===0&&w.agentMode==='motivated'&&w.resourceMode==='physical'&&w.drinking&&w.consumption&&w.physicalInventory&&w.biology&&w.waterSources&&

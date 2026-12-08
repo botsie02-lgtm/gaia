@@ -110,6 +110,7 @@ export function replayJournal(initial,transactions){
  return current;
 }
 export function auditCompletedWorld(w,ticks,{failSecondBatch=false,protectAtTick2=false}={}){
+ assert.ok(!w.digestiveSolvent,'Legacy maintenance audit excludes digestive solvent provisioning');
  assert.equal(w.tick,0);assert.ok(w.wasteMaintenance&&w.waterTurnover&&w.physicalInventory&&w.consumption);
  const inv=w.physicalInventory,c=w.consumption,cfg=w.wasteMaintenance;
  const initial=inv.snapshot(),start=totals(initial),archive=[],transactions=[],calls=[],phases=[];

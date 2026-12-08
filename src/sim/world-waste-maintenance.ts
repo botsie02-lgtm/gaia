@@ -6,6 +6,7 @@ import type {MaintenanceCursor,MaintenanceReceipt} from './inventory/maintenance
 import type {PhysicalInventory,SampleId} from './inventory/index.js';
 import type {PhysicalConsumption,WasteWaterOwnerId} from './biology/consumption/index.js';
 import {wasteWaterOwnerId} from './biology/consumption/index.js';
+import {assertWorldSolventBoundary} from './world-digestive-solvent.js';
 import {thermalContacts} from './environment/index.js';
 
 export interface WorldWasteMaintenanceOptions{
@@ -105,6 +106,7 @@ export function runWorldWasteMaintenance(w:World):void{
    c.consumption.getWaterTurnover(a.id).throughMs!==w.tick*w.waterTurnover!.tickDurationMs)
    throw new Error('Unresolved individual work before waste maintenance');
  }
+ assertWorldSolventBoundary(w,w.tick);
  // This registry was explicitly registered at bootstrap. It excludes all
  // spatial owners, body-water, digestive-food and source owners. The current
  // thermal scheduler only constructs hub/structure contacts; check its live

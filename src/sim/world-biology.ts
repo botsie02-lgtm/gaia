@@ -5,6 +5,8 @@ import type { DrinkingReceipt, FeedingReceipt, WaterTurnoverReceipt } from './bi
 import { advanceBiology, createBiologicalState, createBiologyConfig } from './biology/index.js';
 import type { BiologicalState, BiologyConfig, ActivityOutcome } from './biology/index.js';
 
+import { provisionWorldSolvent } from './world-digestive-solvent.js';
+import type { SolventProvisioningReceipt } from './biology/consumption/index.js';
 import { turnoverTick, finishAdaptive } from './world-survival.js';
 import { finishRecovery } from './world-search-recovery.js';
 
@@ -21,6 +23,7 @@ export interface ResolvedAction {
   readonly drinking?: DrinkingReceipt;
   readonly feeding?: FeedingReceipt;
   readonly waterTurnover?: WaterTurnoverReceipt;
+  readonly solventProvisioning?: SolventProvisioningReceipt;
 }
 export interface WorldBiologyOptions {
   readonly config?: BiologyConfig;
@@ -74,6 +77,7 @@ export function completeAgentTick(world: World, agent: Agent, outcome: ResolvedA
     world.enhancedTick!.phase='turnover';
     outcome=Object.freeze({...outcome,waterTurnover:turnoverTick(world,agent)});
   }
+  if(world.digestiveSolvent)outcome=Object.freeze({...outcome,solventProvisioning:provisionWorldSolvent(world,agent)});
   if(world.enhancedTick) world.enhancedTick.phase='biology';
   if (world.biology) {
     if (!agent.biology) throw new Error('Living agent missing biological state');
