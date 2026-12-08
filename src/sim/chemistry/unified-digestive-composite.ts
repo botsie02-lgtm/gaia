@@ -9,7 +9,7 @@ import { getMaterial, validateSample } from '../materials/index.js';
 import { transportKgToNg, transportSplitKg, validateTransportNg, isLegacyGridMassNg } from '../biology/metabolism/transport-mass.js';
 import { compartmentOwnerId } from '../biology/metabolism/compartments.js';
 import { describeDigestiveAccounting } from '../biology/metabolism/digestive-progression.js';
-import { planDigestiveThermalEndpoint } from '../physics/digestive-dissolution-thermal.js';
+import { planBinary64DigestiveSettlement } from '../physics/digestive-thermal-settlement.js';
 import { planVersionedCandidateBinary, CANDIDATE_REFERENCE_ID } from '../physics/reference-contract.js';
 import type { ReferenceStamp } from '../physics/reference-contract.js';
 import { describeSucroseSolution } from '../physics/solution.js';
@@ -34,6 +34,7 @@ export interface UnifiedPolicy {
   readonly crystallineFoodCapacityNg:number;
   readonly pureDigestiveCapacityNg:number;
   readonly pureAbsorbedCapacityNg:number;
+  readonly bodyWaterCapacityNg:number;
   readonly totalWaterCapacityNg:number;
   readonly minimumFreeSolventNg:number;
   readonly minimumBodyWaterNg:number;
@@ -75,17 +76,19 @@ function roles(p:UnifiedPolicy) {
 }
 function policyRecord(p:UnifiedPolicy):UnifiedPolicy {
   exactFields(p,['individualId','donorOwnerId','compositeCapacityNg','combinedDigestiveCapacityNg',
-    'crystallineFoodCapacityNg','pureDigestiveCapacityNg','pureAbsorbedCapacityNg','totalWaterCapacityNg',
+    'crystallineFoodCapacityNg','pureDigestiveCapacityNg','pureAbsorbedCapacityNg','bodyWaterCapacityNg','totalWaterCapacityNg',
     'minimumFreeSolventNg','minimumBodyWaterNg']);
   int(p.individualId);
   if(typeof p.donorOwnerId!=='string'||!/^prospective-heat:[a-zA-Z0-9_-]+$/.test(p.donorOwnerId))
     throw new RangeError('No authorized prospective donor owner');
   for(const n of [p.compositeCapacityNg,p.combinedDigestiveCapacityNg,p.crystallineFoodCapacityNg,
-    p.pureDigestiveCapacityNg,p.pureAbsorbedCapacityNg,p.totalWaterCapacityNg,p.minimumFreeSolventNg,p.minimumBodyWaterNg])
+    p.pureDigestiveCapacityNg,p.pureAbsorbedCapacityNg,p.bodyWaterCapacityNg,p.totalWaterCapacityNg,p.minimumFreeSolventNg,p.minimumBodyWaterNg])
     validateTransportNg(n);
   if(p.compositeCapacityNg>p.combinedDigestiveCapacityNg||p.crystallineFoodCapacityNg>p.combinedDigestiveCapacityNg||
     p.pureDigestiveCapacityNg>p.combinedDigestiveCapacityNg||p.minimumFreeSolventNg>p.pureDigestiveCapacityNg||
-    p.minimumBodyWaterNg>p.totalWaterCapacityNg)throw new RangeError('Inconsistent unified capacity');
+    p.minimumBodyWaterNg>p.bodyWaterCapacityNg||p.bodyWaterCapacityNg>p.totalWaterCapacityNg||
+    p.pureDigestiveCapacityNg>p.totalWaterCapacityNg||p.pureAbsorbedCapacityNg>p.totalWaterCapacityNg||
+    !isLegacyGridMassNg(p.bodyWaterCapacityNg)||!isLegacyGridMassNg(p.crystallineFoodCapacityNg))throw new RangeError('Inconsistent unified capacity');
   return Object.freeze({...p});
 }
 function composite(h:UnifiedHolding):h is UnifiedComposite {return 'kind' in h;}
@@ -144,7 +147,7 @@ function totals(s:UnifiedScope) {
     totalWaterCapacityNg:p.totalWaterCapacityNg,combinedDigestiveCapacityNg:p.combinedDigestiveCapacityNg,
     crystallineFoodCapacityNg:p.crystallineFoodCapacityNg});
   if(biology.blockers.length||biology.lumenMassNg>p.compositeCapacityNg||free>BigInt(p.pureDigestiveCapacityNg)||
-    absorbed>BigInt(p.pureAbsorbedCapacityNg))throw new RangeError('Unified compartment capacity exceeded');
+    absorbed>BigInt(p.pureAbsorbedCapacityNg)||body>BigInt(p.bodyWaterCapacityNg))throw new RangeError('Unified compartment capacity exceeded');
   return Object.freeze({...biology,bodyWaterNg:Number(body),freeWaterNg:Number(free),absorbedWaterNg:Number(absorbed),
     crystalNg:Number(crystal),donorWaterNg:donor.toString()});
 }
@@ -220,18 +223,13 @@ export function proposeUnifiedFormation(input:UnifiedScope,request:UnifiedReques
     throw new RangeError('Stale unified lifecycle, revision, cursor or individual');
   const revision=int(before.revision+1),nextSampleId=int(before.nextSampleId+1);
   const crystal=pure(before,q.crystalId,r.food),solvent=pure(before,q.solventId,r.solvent),donor=pure(before,q.donorId,r.donor);
-  const c=transportKgToNg(crystal.massKg),w=transportKgToNg(solvent.massKg),d=transportKgToNg(donor.massKg);
+  const c=transportKgToNg(crystal.massKg),w=transportKgToNg(solvent.massKg);
   if(q.selectedCrystalNg>c)throw new RangeError('Crystal overdraw');
   const remainderKg=q.selectedCrystalNg===c?0:crystal.massKg-transportSplitKg(crystal.massKg,q.selectedCrystalNg);
   if(transportKgToNg(remainderKg)!==c-q.selectedCrystalNg)throw new RangeError('Noncanonical crystal remainder');
-  // Do not round a donor cooled by an earlier transaction into the planner's milli-C input grid.
-  const milli=(t:number)=>{const n=Math.round(t*1000);if(!Number.isSafeInteger(n)||n/1000!==t)
-    throw new RangeError('Noncanonical thermal endpoint input');return n;};
-  const thermal=planDigestiveThermalEndpoint({reference:q.reference,
-    crystal:{sampleId:crystal.sampleId,materialId:'sucrose',phase:'solid',massNg:c,temperatureMilliC:milli(crystal.temperatureC)},
-    solvent:{sampleId:solvent.sampleId,materialId:'water',phase:'liquid',massNg:w,temperatureMilliC:milli(solvent.temperatureC)},
-    donor:{sampleId:donor.sampleId,materialId:'water',phase:'liquid',massNg:d,temperatureMilliC:milli(donor.temperatureC)},
-    selectedCrystalNg:q.selectedCrystalNg,finalTemperatureMilliC:25000,pressurePa:100000});
+  // Keep actual binary64 Celsius, including the previous projected endpoint.
+  const thermal=planBinary64DigestiveSettlement({reference:q.reference,crystal,solvent,donor,
+    selectedCrystalNg:q.selectedCrystalNg});
   const product:UnifiedComposite={schemaVersion:1,kind:'prospective-unified-digestive-composite',
     sampleId:before.nextSampleId,ownerId:r.product,propertyModel:MODEL,
     composition:compositionRecord({version:1,kind:'aqueous-carbohydrate-composition-proposal',phase:'liquid-solution',
@@ -240,7 +238,7 @@ export function proposeUnifiedFormation(input:UnifiedScope,request:UnifiedReques
     lineage:{crystalId:q.crystalId,solventId:q.solventId,donorId:q.donorId,formedAtRevision:revision}};
   const touched=[q.crystalId,q.solventId,q.donorId],records=before.samples.filter(h=>!touched.includes(h.sampleId));
   if(remainderKg>0)records.push({...crystal,massKg:remainderKg});
-  records.push({...donor,temperatureC:thermal.projectedDonorAfterC},product);
+  records.push({...donor,temperatureC:thermal.donorAfterC},product);
   const after=validateUnifiedScope({...before,revision,nextSampleId,samples:records});
   const a=totals(before),b=totals(after);
   if(b.freeWaterNg<before.policy.minimumFreeSolventNg||b.bodyWaterNg<before.policy.minimumBodyWaterNg)
@@ -264,7 +262,11 @@ export function proposeUnifiedFormation(input:UnifiedScope,request:UnifiedReques
     before:Object.freeze(before.samples.filter(h=>touched.includes(h.sampleId))),
     after:Object.freeze(after.samples.filter(h=>touched.includes(h.sampleId)||h.sampleId===product.sampleId)),
     createdIds:Object.freeze([product.sampleId]),retiredIds:Object.freeze(remainderKg>0?[solvent.sampleId]:[crystal.sampleId,solvent.sampleId]),
-    ledger:initial,heat:Object.freeze({requiredJ:demand,projectedLossJ:loss,residualJ:loss-demand}),
+    ledger:initial,heat:Object.freeze({modelId:thermal.modelId,requiredJ:demand,projectedLossJ:loss,residualJ:loss-demand,
+      donorSampleId:thermal.donorSampleId,donorMassNg:thermal.donorMassNg,donorCapacityJPerK:thermal.donorCapacityJPerK,
+      donorBeforeC:thermal.donorBeforeC,donorAfterC:thermal.donorAfterC,availableBeforeJ:thermal.availableBeforeJ,
+      availableAfterJ:thermal.availableAfterJ,referenceDissolutionJ:thermal.referenceDissolutionJ,
+      finiteExcessJ:thermal.finiteExcessJ,selectedSystemMassNg:thermal.selectedSystemMassNg}),
     executable:false as const,committedRevision:null,authorizedHeatJ:null,metabolicEnergyCreditedJ:0 as const});
   return Object.freeze({before,after,witness,composition:describeComposition(actual.composition),executable:false as const});
 }
