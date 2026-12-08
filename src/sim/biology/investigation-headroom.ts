@@ -3,6 +3,8 @@ import { advanceBiology, createBiologyConfig } from './index.js';
 import type { BiologyConfig } from './index.js';
 import type { PhysicalInventory } from '../inventory/index.js';
 import type { PhysicalConsumption } from './consumption/index.js';
+import { planTurnover } from './consumption/turnover.js';
+import { CONSUMPTION_QUANTUM_NG as Q } from './metabolism/compartments.js';
 import { validateTransportNg, transportKgToNg } from './metabolism/transport-mass.js';
 
 export interface InvestigationHeadroomPolicy {
@@ -17,6 +19,7 @@ export interface InvestigationBoundary {
   readonly tick:number;
   readonly expectedRevision:number;
   readonly durationMs:number;
+  readonly startMs:number;
   /** Trusted controller observations, NOT evidence derived from a curiosity score.
    * Unknown/missing flags fail closed. Re-evaluate on every selection boundary. */
   readonly optionalExplore:boolean;
@@ -45,7 +48,7 @@ export function assessInvestigationHeadroom(inventory:PhysicalInventory,consumpt
     unit(policy.conditionFloor)<=0)throw new RangeError('Unsupported investigation policy');
   const minimum=validateTransportNg(policy.minimumBodyWaterNg,1);
   const max=integer(policy.maxDurationMs,1),duration=integer(b.durationMs,1);
-  integer(b.agentId,1);integer(b.tick);
+  integer(b.agentId,1);integer(b.tick);const start=integer(b.startMs),end=integer(start+duration,1);
   if(integer(b.expectedRevision)!==inventory.revision)throw new RangeError('Stale investigation observation');
   // This accessor checks object identity even without a provisioning registration.
   // The isolated candidate deliberately requires registered provisioning so the
@@ -74,17 +77,21 @@ export function assessInvestigationHeadroom(inventory:PhysicalInventory,consumpt
     else if(projected[need]>=ceiling)reasons.push(need+'-projected-priority');
   }
   if(state.condition<=policy.conditionFloor||projected.condition<=policy.conditionFloor)reasons.push('condition-floor');
-  const carryFloor=turnover&&turnover.carryNumerator>0?976562500:0;
-  // Bound possible next actual turnover conservatively in whole quanta;
-  // future World must supply the actual tick loss and recheck, not debit this.
-  if(bodyNg<Math.max(minimum,carryFloor))reasons.push('body-water-floor');
+  let projectedBodyNg:number|null=null;
+  if(bodyNg<minimum)reasons.push('body-water-floor');
   if(!turnover)reasons.push('unavailable-turnover-registration');
-  // A forecast of abstract need does not establish physical water loss or
-  // metabolic energy. Require controller normal feasibility and actual
-  // next-turnover checks before any future integration.
+  else if(turnover.throughMs!==start||registration.throughMs!==start)reasons.push('incomplete-physical-boundary');
+  else {
+    const loss=planTurnover(turnover,start,end,bodyNg/Q);
+    projectedBodyNg=bodyNg-loss.movedQuanta*Q;
+    if(projectedBodyNg<Math.max(minimum,loss.next.carryNumerator>0?Q:0))
+      reasons.push('projected-body-water-floor');
+  }
+  // No projected provisioning or physical work credit. World must recheck
+  // actual action, turnover and provisioning boundaries before integration.
   return Object.freeze({kind:'isolated-investigation-headroom' as const,
     executable:false as const,eligibleForOptionalInvestigation:reasons.length===0,
     interruptInvestigation:reasons.length!==0,agentId:b.agentId,tick:b.tick,revision:inventory.revision,
-    bodyNg,retainedWaterNg:water.totalNg,observed:state,projected,
+    bodyNg,projectedBodyNg,retainedWaterNg:water.totalNg,observed:state,projected,
     blockers:Object.freeze(reasons),metabolicEnergyCreditedJ:0 as const,physiologicalRelief:0 as const});
 }
