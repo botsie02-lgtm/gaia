@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "domain": "GAIA-ICCC-QA-S014",
+  "manifestSha256": "3bd5aef311305444e59916417d752aff5b67e837368b0ce8a6cf98202140d696",
+  "sealedMasterB64": "9j4ZWCB67QMRzL/GsE63WbcJJ7cwv1BOJEXFyXx5NGd42iaODh1myVhEuh0Otg+W+q5VG2Pm4jW29TPg",
+  "seal": "AES-256-GCM; bytes nonce(12)||ciphertext(32)||tag(16); AAD GAIA-ICCC-QA-S014-v1",
+  "rows": 50,
+  "distinctSeeds": 300,
+  "families": [
+    "learnable",
+    "noise-and-change",
+    "frontier-and-reacquisition",
+    "survival-mixed",
+    "scarcity-and-capacity"
+  ],
+  "custody": "Generated before tuning; actual manifest and key retained outside Git in QA working runtime; durable restricted custody must be confirmed before evaluation."
+}
