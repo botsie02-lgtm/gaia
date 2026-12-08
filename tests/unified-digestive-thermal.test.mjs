@@ -117,3 +117,95 @@ test('rejects unsupported phase, endpoint, mass encoding, concentration and over
  req({expectedRevision:8}),{...req(),finalTemperatureMilliC:27000}])
   assert.throws(()=>check(fixture(),q));
 });
+
+
+// Exact PR #92 schema and same-donor fixture, independently staged here.
+import {captureLumenThermalEvidence as captureLumen,validateLumenThermalSettlement as verifyLumen}
+ from '../.sim-test/physics/unified-digestive-thermal.js';
+import {planContinuousDigestiveThermalEndpoint as settle}
+ from '../.sim-test/physics/digestive-dissolution-thermal.js';
+const lumen='metabolism-digestive-lumen:7',ref=referenceStamp(CANDIDATE_REFERENCE_ID);
+const v2=()=>({schemaVersion:2,kind:'prospective-unified-digestive-scope',lifecycleId:'fixture:7',
+ revision:9,nextSampleId:20,policy:{individualId:7,donorOwnerId:heat,compositeCapacityNg:400e9,
+ combinedDigestiveCapacityNg:500e9,crystallineFoodCapacityNg:250e9,pureDigestiveCapacityNg:300e9,
+ pureAbsorbedCapacityNg:100e9,totalWaterCapacityNg:600e9,minimumFreeSolventNg:0,minimumBodyWaterNg:125e9},
+ samples:[pure(1,food,'sucrose','solid',.0625),pure(2,water,'water','liquid',.125),
+ pure(3,heat,'water','liquid',.125,30),pure(4,water,'water','liquid',.125),
+ pure(5,'body-water:7','water','liquid',.25),pure(6,'metabolism-absorbed-nutrients:7','water','liquid',.0625),
+ pure(7,heat,'water','liquid',.125,30)]});
+const rq=(patch={})=>({kind:'propose-digestive-binary-formation',lifecycleId:'fixture:7',expectedRevision:9,
+ expectedNextSampleId:20,individualId:7,reference:ref,propertyModel:'binary-sucrose-water-v1',
+ crystalId:1,solventId:2,donorId:3,selectedCrystalNg:32*Q,...patch});
+const ct=(q)=>contact({solventSampleId:q.solventId,productOwnerId:lumen});
+const by=(s,id)=>s.samples.find(h=>h.sampleId===id);
+const thermalRequest=(s,q)=>({reference:q.reference,crystal:{sampleId:q.crystalId,materialId:'sucrose',
+ phase:'solid',massNg:by(s,q.crystalId).massKg*1e12,temperatureMilliC:25000},
+ solvent:{sampleId:q.solventId,materialId:'water',phase:'liquid',massNg:by(s,q.solventId).massKg*1e12,
+ temperatureMilliC:25000},donor:{sampleId:q.donorId,materialId:'water',phase:'liquid',
+ massNg:by(s,q.donorId).massKg*1e12,temperatureC:by(s,q.donorId).temperatureC},
+ selectedCrystalNg:q.selectedCrystalNg,finalTemperatureMilliC:25000,pressurePa:100000});
+// Explicit hypothetical schema-v2 adjacent fixture, not Chemistry execution.
+// Stage using shared kernel but reconstruct energy from literal oracle in tests.
+function stage(s,q){
+ const t=settle(thermalRequest(s,q)),cr=by(s,q.crystalId),sv=by(s,q.solventId),d=by(s,q.donorId);
+ const ids=[q.crystalId,q.solventId,q.donorId],remaining=cr.massKg-q.selectedCrystalNg/1e12;
+ const p={schemaVersion:1,kind:'prospective-unified-digestive-composite',sampleId:s.nextSampleId,
+ ownerId:lumen,propertyModel:q.propertyModel,composition:{version:1,kind:'aqueous-carbohydrate-composition-proposal',
+ phase:'liquid-solution',reference:q.reference,temperatureMilliC:25000,pressurePa:100000,
+ componentsNg:{'water-liquid':sv.massKg*1e12,'sucrose-aqueous':q.selectedCrystalNg,
+ 'glucose-aqueous':0,'fructose-aqueous':0}},
+ lineage:{crystalId:q.crystalId,solventId:q.solventId,donorId:q.donorId,formedAtRevision:s.revision+1}};
+ const records=s.samples.filter(h=>!ids.includes(h.sampleId));
+ if(remaining>0)records.push({...cr,massKg:remaining});
+ records.push({...d,temperatureC:t.projectedDonorAfterC},p);records.sort((a,b)=>a.sampleId-b.sampleId);
+ const after={...s,revision:s.revision+1,nextSampleId:s.nextSampleId+1,samples:records};
+ const requiredJ=t.budget.requiredHeatIntoSystemJ,projectedLossJ=d.massKg*4182*(d.temperatureC-t.projectedDonorAfterC);
+ return {before:s,after,executable:false,witness:{request:q,policy:s.policy,
+ proposedRevision:after.revision,proposedNextSampleId:after.nextSampleId,
+ before:s.samples.filter(h=>ids.includes(h.sampleId)),
+ after:records.filter(h=>ids.includes(h.sampleId)||h.sampleId===p.sampleId),
+ createdIds:[p.sampleId],retiredIds:remaining>0?[q.solventId]:[q.crystalId,q.solventId],
+ heat:{requiredJ,projectedLossJ,residualJ:projectedLossJ-requiredJ},
+ executable:false,committedRevision:null,authorizedHeatJ:null,metabolicEnergyCreditedJ:0}};
+}
+test('canonical lumen v2 witness and continuous settlement agree with independent same-donor reconstruction',()=>{
+ const s=v2(),q=rq(),original=copy(s),e=captureLumen(s,q,ct(q)),first=stage(s,q);
+ const a=verifyLumen(s,q,e,first),o=independent(.03125,.125);
+ near(a.requiredJ,o.required);near(a.donorAfterC,28.90924493825385,1e-12);
+ assert.equal(a.executable,false);assert.equal(a.physicalContactVerified,false);
+ assert.equal(a.authorizedHeatJ,null);assert.deepEqual(s,original);
+ const restored=JSON.parse(JSON.stringify(first.after)),q2=rq({expectedRevision:10,expectedNextSampleId:21,solventId:4});
+ const second=stage(restored,q2),b=verifyLumen(restored,q2,captureLumen(restored,q2,ct(q2)),second);
+ assert.equal(b.donorBeforeC,a.donorAfterC);near(b.donorAfterC,27.8184898765077,1e-12);
+ near(.125*4182*(30-b.donorAfterC),2*o.required);
+ assert.deepEqual(second.after.samples.map(h=>h.sampleId),[3,5,6,7,20,21]);
+ assert.deepEqual(by(second.after,7),by(s,7));
+ assert.deepEqual(second.witness.retiredIds,[1,4]);
+ assert.equal(by(second.after,21).ownerId,lumen);
+ console.log('GAIA_UNIFIED_LUMEN_THERMAL_REPEAT '+JSON.stringify({first:a,second:b}));
+});
+test('lumen validator rejects stale full scope, old namespace, and fabricated adjacent thermal evidence',()=>{
+ const s=v2(),q=rq(),e=captureLumen(s,q,ct(q)),p=stage(s,q);
+ for(const mutate of [x=>by(x.after,3).temperatureC+=.001,x=>by(x.after,7).temperatureC=29,
+ x=>by(x.after,20).ownerId=product,x=>by(x.after,20).composition.componentsNg['glucose-aqueous']=1,
+ x=>by(x.after,20).lineage.donorId=7,x=>x.witness.heat.projectedLossJ+=1,
+ x=>x.witness.committedRevision=10,x=>x.after.nextSampleId=22]){
+  const x=copy(p);mutate(x);assert.throws(()=>verifyLumen(s,q,e,x));
+ }
+ const changed=copy(s);by(changed,7).temperatureC=29;
+ assert.throws(()=>verifyLumen(changed,q,e,p),/Stale/);
+ assert.throws(()=>captureLumen(s,q,contact()),/contact/);
+ assert.throws(()=>verifyLumen(p.after,q,e,p),/Stale/);
+});
+test('shared continuous donor kernel preserves strict reference and representability boundaries',()=>{
+ const s=v2(),q=rq(),r=thermalRequest(s,q);
+ const old=planDigestiveThermalEndpoint({...r,donor:{sampleId:3,materialId:'water',phase:'liquid',
+ massNg:125e9,temperatureMilliC:30000}});
+ assert.deepEqual(settle(r),old);
+ for(const temperatureC of [NaN,Infinity,24.999,30.001,25,25.1]){
+  assert.throws(()=>settle({...r,donor:{...r.donor,temperatureC}}));
+ }
+ const a=settle({...r,donor:{...r.donor,temperatureC:29.1234567}});
+ assert.equal(a.donorBeforeC,29.1234567);
+ assert.throws(()=>settle({...r,donor:{...r.donor,temperatureMilliC:30000}}));
+});
