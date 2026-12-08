@@ -34,3 +34,7 @@ tests/             Black-box simulation invariants and reproducibility tests
 5. `ui`: replace the basic Canvas view with efficient rendering only when needed.
 
 **Do not add all of these modules immediately.** Evolve boundaries as their first concrete implementations arrive.
+
+## Permanent cognitive pillar
+
+[Intrinsic Curiosity and Collective Cognition (ICCC)](INTRINSIC_CURIOSITY_COLLECTIVE_COGNITION.md) is the founder-approved staged direction for shared cognitive capabilities. Individual cognition owns evidence, uncertainty and investigation candidates; existing World and biological authorities own actions and physical outcomes. No omniscient shared memory, fabricated discoveries, direct host/network access, or default activation without review. Collective knowledge, communication and self-modeling remain research stages until prerequisites pass independent QA. See the roadmap for dependency gates.

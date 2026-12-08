@@ -208,7 +208,9 @@ Proposed Intelligence-owned split (future API, not implemented):
   7. Next normal observation at tick+1 matches owner, scope, ticket, exact
      committed endpoint and visibility predicate. Movement success alone is
      not evidence of a discovered fact. Occluded/absent-unobserved, changed
-     endpoint, missed tick, interrupted or rejected ticket are censored.
+     endpoint, missed tick, interrupted or rejected source ticket are censored.
+     A matched actual move rejection IS a local-move predictor label; forced
+     rest censors both predictor families.
      Valid passive evidence remains separately labeled; do not observe again
      or update memory twice. Prior actual survival survey credit, if any, is
      reconciled by the existing recovery authority, never by curiosity.
@@ -217,7 +219,7 @@ The test-only narrow adapter demonstrates conditional endpoint rebinding
 on real ordinary-explore planning state with no survey/return and unmodified
 discovery. It is NOT the general observation/selection split, not a trusted
 runtime adapter, not a new cognitive policy and not approval to activate.
-Its headroom boolean is a synthetic gate, not an actual Biology assessment.
+The original boolean was superseded in finalisation by a typed-shaped, request-bound interface double, never an actual Biology assessment.
 Detached direct action fixture uses existing executor once; it is not a
 stepWorld curiosity run. No live state publication from the proposed adapter.
 Broader modes (plain motivation, adaptive only, search recovery with survival
@@ -246,3 +248,147 @@ activation. No merge, no production code changes, no full restoration claim.
 
 Run npm test, npm run typecheck, npm run build via CI. Report actual logs
 separately; synthetic trace events never count as physical commits.
+
+## 6. Architecture V3 finalisation — selection-neutral and evidence contracts
+
+Reviewed initial #94 head ef162eb88fb50ecf2f425e22a992d21f022cdede, actual PR CI 47972388226/job 147161420353:
+723/723, both syntax gates, typecheck and build passed. Actual detached
+movement: individual 136, tick 1, baseline (25,16), actual (24,15), succeeded,
+no survey credit. This is positive EXISTING EXECUTOR evidence only. No approved
+headroom, autonomous curiosity, full World execution or physical formation.
+Current main 73b3aca006c590f2da9afc598be0afe2d7ff6c12 independently verified 717/717 on 47979471880/job
+147184973615, syntax/typecheck/build passed; delta from original main is
+three documentation paths for permanent ICCC directive. Preserve both histories.
+Reviewed Intelligence #91 025602ce766a540526f799061218cc18b988bcf2 and
+Biology #93 cc9e5614a6a1772779ecff2cc07704b4e2aedabc. No unmerged imports.
+
+### Selection-neutral finalizer requirements
+
+A future Intelligence-owned prepareRecovery(input,previous,observedDiscovery)
+must return bounded immutable observation facts and separate baseline
+selection proposal, not publish either. Facts include current source/capacity
+stamps from actual sight, exclusions, elapsed cooldowns, true preceding survey
+reconciliation, adaptive evidence and counters, genuine discovery observation.
+Choice-specific additions include chosen source stamp, commitment goal/since,
+adaptive pending goal/kind/target/sequence/search, recovery pending endpoint/
+survey/returning, and any discovery target/distance from planDiscovery.
+Never infer these from intention strings in the new interface; existing
+baseline retains its current semantics. Do not rerun decideSearchRecovery
+or observeDiscovery to recover them. Internal refactor must prove unchanged
+baseline finalization equals full legacy decision, nextState, discoveryState,
+explanatory fields and feedback for every supported branch (including idle,
+mandatory rest, feed/drink, known resource moves, search, return, cooldown,
+prior survey). Disabled production path remains exact. No broad refactor
+authorized by this PR.
+
+For ordinary-explore-only replacement, require exact same observed state,
+eligible baseline explore MOVE, no target/sequence/survey/return/search,
+no protected prior goal, no requestable survival or pending delivery/cargo,
+raw and projected Biology veto and existing Intelligence arbitration veto.
+Construct a new final state FROM neutral facts, not mutate baseline snapshot:
+commitment goal explore, lastTick=current, sinceTick from existing prior
+commitment and actual configured maxCommitmentTicks; adaptive pending
+{goal:explore,kind:move,targetId:null,sequence:null,search:false};
+recovery pending {to:actual selected endpoint,survey:null,returning:false};
+surveyAfterMove:null after genuine prior reconciliation. Preserve all other
+facts and observation-only discovery. No new selection-specific source stamps,
+survey target or return credit. Actual chosen adjacent known-passable tile
+must match existing legal action. For same selection reproduce baseline
+byte-for-byte canonical state, not just accept restore. Baseline delegation
+must publish only the actual baseline result, unmodified. Test-only narrow
+finalizer extracts facts from the restricted existing planner result and
+reconstructs BOTH pending records and commitment; proves equality for that
+branch only. General policy refactor remains required.
+
+### Fresh Biology interface (not an authorization token)
+
+Use Biology #93 assessInvestigationHeadroom(inventory,consumption,config,
+policy,boundary), through trusted World code only. Exact proposed
+InvestigationBoundary: agentId,tick,expectedRevision,durationMs,startMs,
+optionalExplore,survivalCommitment,survivalOpportunity,mandatoryRest,
+deliveryPending,normalActionFeasible,normalEnergyBudgetSufficient.
+Own actual paired PhysicalConsumption/PhysicalInventory; actual registered
+turnover and provisioning; both cursors equal interval start; current
+committed physiology, actual Biology config, explicit approved scenario
+policy (version,urgencyCeiling,conditionFloor,minimumBodyWaterNg,maxDurationMs).
+No arbitrary default floor, no caller-provided approval boolean. Normal
+movement checks existing passable adjacent step and ordinary energy debit
+(1 abstract unit; mandatory rest at <=12 or resting), not joules.
+Weighted policy urgency and raw Biology needs are distinct vetoes.
+
+World owns a fresh, non-reusable selection-bound envelope containing
+worldScope (trusted identity, <=64 ASCII bytes per #91 proposal), agentId,
+logical tick, canonical full request, actual observation identity, physiology
+identity/value, config/policy version and identity, inventory/consumption
+pair identity, revision, exact interval and both stage cursors. Compute flags
+from actual baseline, owned state and selected candidate; unknown fails
+closed. Invoke Biology once for selected optional candidate immediately
+before finalization; never pass authority objects to curiosity. Validate
+result kind isolated-investigation-headroom, executable:false, matching
+agentId/tick/revision, observed actual physiology, explicit eligibility true,
+interrupt false, empty blockers, zero relief/energy credit. World verifies
+same inputs/selection epoch still current (revision alone insufficient);
+use trusted call result, not reconstruct it from public state. Expected
+unsupported registration/eligibility delegates without active ticket;
+unexpected authority failure propagates to the existing failure latch.
+Recheck actual provisioning reserve using future approved Biology contract,
+not implied by turnover projection. Until this and #93 are accepted, remain
+shadow-only. Earlier agents may legitimately change global revision during
+execution; no late second planning or swapping request. Existing executor
+validates current action; actual rejection/rest is resolved. No guarantee
+that all planned physiological projections survive a changed environment.
+
+Test interface double binds exact request boundary and exercises result
+validation, stale reuse despite identical revision, interruption, unexpected
+failure and no relief. It is structurally modeled on #93, not real approval;
+the actual movement fixture remains detached and explicitly labeled.
+Independent QA must exercise actual paired #93 assessment (including
+registration, raw/projected veto, reserve, full/available stock and fresh
+own state) once integrated under approved dependency. No import of drafts.
+
+### Ticket identity, censoring and prefix
+
+One selected ticket per owner, key (worldScope,agentId,plannedTick,
+investigationSequence,canonical full request). Monotonic sequence (no
+wrap, no reuse after eviction); expectedObservationTick=plannedTick+1,
+family and semantic predicate/target fixed at selection. An unexecuted
+proposal has no attempted ticket and cannot consume action budget or
+produce evidence. Finalized selection creates a selected ticket, dispatch
+records attempt immediately before the one existing executor call. Record
+actual outcome with exact identity, full request, receipt or endpoint
+immediately on return, before turnover/provisioning or feedback; stage
+publication failure cannot erase actual prefix. If executor throws after
+physical commit but before returning, rely on authoritative adjacent
+transaction record/receipt retention; do not fabricate an outcome. Need
+World action authority publication review before production activation.
+Ordinary rejection/forced rest still charges selected dispatched attempt.
+No subsequent observation may manufacture a completed tick after failure.
+
+Matched successful move is a local-move committed label, matched rejected
+move a local-move rejected label; forced rest censors both. A source-recheck
+ticket is only the final planned move whose next observation can resolve
+the target visibility predicate, not earlier travel. Source rejection/rest
+censors; successful motion alone does not label a source. At next ordinary
+observation, require matching world/owner/tick and actual endpoint; exact
+checked tile visible and source projection supported, target ID, profile
+and dose contract matched. Eligible full dose, eligible subdose, or ID not
+at checked visible tile per #91; absence when occluded or projection missing
+is censored, not negative. Frontier verified predicate is question closure,
+not a predictor label. Do not double-train a local move at next observation;
+already-bound local label is retained, source label only on next valid
+observation. Unmatched identity is rejected, stale/missed next observation
+censored without credit; one linear state chain consumes outcome/observation
+once, no restored copy replay claim. Actual survival override before final
+selection delegates, no attempt; later forced rest/rejection is actual
+outcome, not late replacement. After commit interruption preserves genuine
+evidence but cannot invent success. Later failure freezes pending evidence
+and completedTick remains prior value except post-completion maintenance.
+No replay, second observation or full World restoration.
+
+Detached tests distinguish positive actual executor/next-observation evidence
+from synthetic source visibility labels and synthetic digestive chronology.
+Ticket tests demonstrate a linear consumed-state chain; no production
+sequence allocator, persistent replay prevention or full cognitive lifecycle.
+No production imports or source modifications. Further integration requires
+approved policy refactor, actual trusted headroom binding, actual receipt
+retention, independent QA, and Architecture activation authorization.
