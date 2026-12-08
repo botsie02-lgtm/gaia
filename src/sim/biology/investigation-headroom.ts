@@ -1,10 +1,12 @@
 /** ICCC-0 biological safety experiment, never an action selector or executor. */
-import { advanceBiology, createBiologyConfig } from './index.js';
+import { advanceBiology, createBiologyConfig, rankMotivations } from './index.js';
 import type { BiologyConfig } from './index.js';
 import type { PhysicalInventory } from '../inventory/index.js';
 import type { PhysicalConsumption } from './consumption/index.js';
 import { planTurnover } from './consumption/turnover.js';
-import { CONSUMPTION_QUANTUM_NG as Q } from './metabolism/compartments.js';
+import { createDigestiveSolventPolicy } from './metabolism/solvent-scheduling.js';
+import type { DigestiveSolventPolicy } from './metabolism/solvent-scheduling.js';
+import { CONSUMPTION_QUANTUM_NG as Q, MS_PER_HOUR } from './metabolism/compartments.js';
 import { validateTransportNg, transportKgToNg } from './metabolism/transport-mass.js';
 
 export interface InvestigationHeadroomPolicy {
@@ -20,6 +22,8 @@ export interface InvestigationBoundary {
   readonly expectedRevision:number;
   readonly durationMs:number;
   readonly startMs:number;
+  readonly provisioningPolicy:DigestiveSolventPolicy;
+  readonly actionKey:string;
   /** Trusted controller observations, NOT evidence derived from a curiosity score.
    * Unknown/missing flags fail closed. Re-evaluate on every selection boundary. */
   readonly optionalExplore:boolean;
@@ -30,6 +34,7 @@ export interface InvestigationBoundary {
   readonly normalActionFeasible:boolean;
   readonly normalEnergyBudgetSufficient:boolean;
 }
+// ICCC-0 negotiated engineering veto ceiling, not physiology or a default.
 const MAX_URGENCY=.55;
 function integer(n:number,min=0):number{
   if(!Number.isSafeInteger(n)||n<min)throw new RangeError('Invalid modeled investigation integer');
@@ -53,6 +58,9 @@ export function assessInvestigationHeadroom(inventory:PhysicalInventory,consumpt
   // This accessor checks object identity even without a provisioning registration.
   // The isolated candidate deliberately requires registered provisioning so the
   // water budget is not inferred from abstract scores or unavailable matter.
+  if(typeof b.actionKey!=='string'||!b.actionKey.trim())throw new RangeError('Missing action identity');
+  const provisioning=createDigestiveSolventPolicy(b.provisioningPolicy);
+  if(provisioning.agentId!==b.agentId)throw new RangeError('Foreign provisioning policy');
   const registration=consumption.getSolventProvisioning(b.agentId);
   consumption.assertSolventTransportRegistration(inventory,b.agentId,registration.digestiveCapacityNg,registration.absorbedCapacityNg);
   const body=consumption.getBody(b.agentId),state=body.physiology;
@@ -77,21 +85,72 @@ export function assessInvestigationHeadroom(inventory:PhysicalInventory,consumpt
     else if(projected[need]>=ceiling)reasons.push(need+'-projected-priority');
   }
   if(state.condition<=policy.conditionFloor||projected.condition<=policy.conditionFloor)reasons.push('condition-floor');
-  let projectedBodyNg:number|null=null;
+  let projectedBodyNg:number|null=null,projectedPostProvisioningBodyLowerNg:number|null=null,
+    projectedProvisioningUpperNg:number|null=null;
   if(bodyNg<minimum)reasons.push('body-water-floor');
   if(!turnover)reasons.push('unavailable-turnover-registration');
   else if(turnover.throughMs!==start||registration.throughMs!==start)reasons.push('incomplete-physical-boundary');
   else {
     const loss=planTurnover(turnover,start,end,bodyNg/Q);
     projectedBodyNg=bodyNg-loss.movedQuanta*Q;
-    if(projectedBodyNg<Math.max(minimum,loss.next.carryNumerator>0?Q:0))
-      reasons.push('projected-body-water-floor');
+    const reserveQuanta=Math.max(provisioning.bodyReserveQuanta,loss.next.carryNumerator>0?1:0);
+    const floor=Math.max(minimum,reserveQuanta*Q);
+    if(projectedBodyNg<floor)reasons.push('projected-body-water-floor');
+    // Same integer upper bounds as the actual scheduler, but before turnover
+    // commits. Ignore fragmentation/selection cap: this can overestimate
+    // movement, never overestimate remaining body water under this policy.
+    const foodQuanta=integer(consumption.digestiveMassKg(b.agentId)*1024);
+    const targetRaw=BigInt(foodQuanta)*BigInt(Q)*BigInt(provisioning.solventToFoodPermille)/1000n;
+    const cap=BigInt(Math.min(provisioning.maxTargetNg,registration.digestiveCapacityNg));
+    const target=Number(targetRaw<cap?targetRaw:cap);
+    const rate=BigInt(registration.rateNgPerHour)*BigInt(duration)/(BigInt(MS_PER_HOUR)*BigInt(Q));
+    const upper=Math.min(Math.floor(Math.max(0,target-water.digestiveNg)/Q),
+      Math.floor((registration.digestiveCapacityNg-water.digestiveNg)/Q),
+      Math.max(0,projectedBodyNg/Q-reserveQuanta),Number(rate>BigInt(projectedBodyNg/Q)?BigInt(projectedBodyNg/Q):rate));
+    projectedProvisioningUpperNg=upper*Q;
+    projectedPostProvisioningBodyLowerNg=projectedBodyNg-projectedProvisioningUpperNg;
+    if(projectedPostProvisioningBodyLowerNg<floor)reasons.push('projected-post-provisioning-body-floor');
   }
-  // No projected provisioning or physical work credit. World must recheck
-  // actual action, turnover and provisioning boundaries before integration.
+  // Projection is conditional on ordinary explore not changing retained food
+  // or water and the actual controller using exactly this provisioning policy.
   return Object.freeze({kind:'isolated-investigation-headroom' as const,
     executable:false as const,eligibleForOptionalInvestigation:reasons.length===0,
     interruptInvestigation:reasons.length!==0,agentId:b.agentId,tick:b.tick,revision:inventory.revision,
-    bodyNg,projectedBodyNg,retainedWaterNg:water.totalNg,observed:state,projected,
+    actionKey:b.actionKey,bodyNg,projectedBodyNg,projectedProvisioningUpperNg,projectedPostProvisioningBodyLowerNg,retainedWaterNg:water.totalNg,observed:state,projected,weightedMotivations:rankMotivations(state,rules),
     blockers:Object.freeze(reasons),metabolicEnergyCreditedJ:0 as const,physiologicalRelief:0 as const});
+}
+
+/** Trusted World-side current-selection reader; no stored token or alternate
+ * source of physiology. The caller must read real normal action feasibility,
+ * policy and config, not synthesize them from a previous assessment.
+ * All calls synchronous; no live integration is supplied in this sprint. */
+export interface CurrentInvestigationSelection {
+  readonly boundary:InvestigationBoundary;
+  readonly config:BiologyConfig;
+  readonly policy:InvestigationHeadroomPolicy;
+}
+function structuralEqual(a:unknown,b:unknown):boolean{
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  const x=a as Record<string,unknown>,y=b as Record<string,unknown>,keys=Object.keys(x);
+  return keys.length===Object.keys(y).length&&keys.every(k=>Object.hasOwn(y,k)&&structuralEqual(x[k],y[k]));
+}
+export function assessFreshInvestigationHeadroom(inventory:PhysicalInventory,consumption:PhysicalConsumption,
+  expected:Readonly<{agentId:number;tick:number;actionKey:string}>,readCurrent:()=>CurrentInvestigationSelection){
+  const current=readCurrent(),b=current.boundary;
+  if(b.agentId!==expected.agentId||b.tick!==expected.tick||b.actionKey!==expected.actionKey)
+    throw new RangeError('Stale or foreign selection identity');
+  // Detached current facts; catch in-place mutation during synchronous observation.
+  const config=createBiologyConfig(current.config),policy=Object.freeze({...current.policy}),
+    boundary=Object.freeze({...b,provisioningPolicy:createDigestiveSolventPolicy(b.provisioningPolicy)});
+  const own=consumption.getBody(b.agentId),nutrition=consumption.getNutrition(b.agentId),
+    turnover=consumption.findWaterTurnover(b.agentId),provisioning=consumption.getSolventProvisioning(b.agentId);
+  const assessment=assessInvestigationHeadroom(inventory,consumption,config,policy,boundary);
+  const latest=readCurrent();
+  if(inventory.revision!==boundary.expectedRevision||consumption.getBody(b.agentId)!==own||
+    consumption.getNutrition(b.agentId)!==nutrition||consumption.findWaterTurnover(b.agentId)!==turnover||
+    consumption.getSolventProvisioning(b.agentId)!==provisioning||
+    !structuralEqual(latest.boundary,boundary)||!structuralEqual(latest.config,config)||!structuralEqual(latest.policy,policy))
+    throw new RangeError('Selection or own authority changed during assessment');
+  return assessment;
 }
