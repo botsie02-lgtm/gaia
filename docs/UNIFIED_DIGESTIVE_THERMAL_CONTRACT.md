@@ -232,28 +232,34 @@ Earlier schema-v1 prospective-digestive-inventory-scope and solution
 owner API above are retained solely for isolated historical compatibility;
 do not convert or use them as a unified-lumen adapter.
 
-### Shared pure thermal settlement
+### Single shared pure thermal settlement
 
-Export planContinuousDigestiveThermalEndpoint and
-ContinuousDigestiveThermalRequest from digestive-dissolution-thermal.ts.
-Same input/result as existing planDigestiveThermalEndpoint except
-donor descriptor takes temperatureC:number instead of temperatureMilliC.
-Pure feed integer milliC remain exactly 25000; donor Celsius must be
-finite 25..30, unchanged from actual hypothetical before record.
-Existing milliC function delegates through a strict validated adapter,
-so all earlier behavior and tests remain compatible. No quantization
-of cooled donor, no new properties, no authorization. Common mass cap
-and movement-scale tolerance remain unchanged. Chemistry must import
-this shared function and remove its donor milliC conversion. No copy
-of the shared computation into Chemistry.
+During finalisation Chemistry advanced PR #92 to
+211d3de6ee1f3dc62ceb998b0a577943d82e9b76. Its shared
+src/sim/physics/digestive-thermal-settlement.ts exports
+planBinary64DigestiveSettlement(Binary64DigestiveSettlementRequest)
+accepting reference, the actual hypothetical PersistentSample crystal,
+solvent and donor, and selectedCrystalNg. It returns the versioned
+prospective-digestive-thermal-v1 budget, original donor Celsius,
+unquantized donorAfterC, selected mass, donor capacity, available heat,
+reference/excess and loss/residual diagnostics. This is the single
+shared settlement planner for prospective unified formation. Physics
+retains the existing Sprint 013 integer-milliC interface unchanged.
+The initially proposed alternative continuous planner on this branch was
+removed to avoid duplicate kernels. No modifications to shared legacy
+planner remain in the final diff. Chemistry's newer witness includes
+model, identity, before/after donor state, capacity, available heat,
+reference/excess terms and selected-system mass. Physics independently
+reconstructs and verifies those fields rather than settling heat a second
+time. Same 64 EPS movement tolerance and candidate data.
 
-Posted exact interface and same-donor fixture handoff to PR #92
-(https://github.com/botsie02-lgtm/gaia/pull/92#issuecomment-7506455720).
-Physics and Chemistry branches deliberately remain independent; Architecture
-must coordinate dependency/integration. No change to Chemistry's branch
-from this submission. At reviewed Chemistry head its second same-donor
-formation is still intentionally rejected; integration acceptance must
-replace this with repeated formation and rerun combined CI.
+Branches remain independent, with no unfinished import dependencies.
+Physics validator takes Chemistry's structural witness view; Architecture
+must run a combined fixture passing actual proposeUnifiedFormation results
+to captureLumenThermalEvidence and validateLumenThermalSettlement.
+The revised Chemistry test now reuses donor ID 3 across JSON restoration.
+No live integration, no actual contact, conductance, donor reserves or
+process duration established. No changes to Chemistry's branch.
 
 ### Schema-v2 independent validator
 
@@ -271,8 +277,8 @@ No import dependency on unfinished PR #92 or new scope writer.
 Check lifecycle/revision/cursor, identity and distinct donor, canonical
 lumen owner, selected exact canonical mass, whole solvent, phase and
 reference endpoint, independently reconstruct literal candidate dilute
-and excess terms and actual donor sensible loss, compare shared kernel
-with exact adjacent temperature, entire scope (including untouched
+and excess terms and actual donor sensible loss, compare shared witness
+with exact independently reconstructed adjacent temperature, entire scope (including untouched
 holdings), retained crystal, retired solvent, new product/lineage,
 created/retired IDs and noncommitted witness. Compare existing 64 EPS
 movement scale, preserve original binary64 temperatures. No correction,
@@ -281,7 +287,7 @@ is not authenticated, and validator cannot replace Chemistry's full
 capacity, reserve, lineage, elemental ledger and scope checks, or QA
 verification.
 
-Three new tests exercise shared kernel legacy equivalence and unsupported
+Three new tests exercise legacy endpoint equivalence and unsupported
 continuous donor states, schema-v2 adjacent fixtures and tampering/stale
 evidence. Use the exact PR #92 fixture: .0625 kg crystal, two .125 kg
 solvents, .125 kg donor ID 3 initially 30 C, independent untouched donor
@@ -292,6 +298,6 @@ total energy from original and final donor records; product IDs 20/21,
 retired IDs 2 then 1/4, final live IDs 3/5/6/7/20/21. Earlier six
 Physics tests retained. Schema-v2 fixtures in this branch are explicitly
 staged test records, not the execution of PR #92; actual cross-branch
-fixture must run after Chemistry adopts shared API. Expected Physics
+fixture must run at combined integration against Chemistry's shared API. Expected Physics
 test count 726 from baseline 717; combined count depends on Chemistry
 final changes. Actual CI reported separately. No self-merge.
