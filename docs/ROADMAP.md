@@ -31,3 +31,14 @@
 - [ ] Chunking/LOD, larger populations and ecological systems
 - [ ] Social memory, culture, persistent collective entities / deities
 - [ ] Multiple worlds/universes only after single-world architecture is robust
+
+## Permanent cognitive pillar — Intrinsic Curiosity and Collective Cognition (ICCC)
+
+Founder-approved direction; staged research and acceptance, not current functionality. See [ICCC architecture](INTRINSIC_CURIOSITY_COLLECTIVE_COGNITION.md). Intelligence owns the research plan; existing integration obligations precede authoritative activation.
+
+- [ ] ICCC-0: research-backed architecture and bounded individual evidence contract; Architecture review.
+- [ ] ICCC-1: isolated individually owned curiosity state and evidence-linked self-generated investigation candidates; independent tests.
+- [ ] ICCC-2: opt-in autonomous individual curiosity through existing executors, only after independent QA, survival non-regression, replay, and cost gates.
+- [ ] ICCC-3: local communication and social learning research, with provenance and disagreement.
+- [ ] ICCC-4: distributed collective curiosity and cognition research, with measured value beyond isolated agents.
+- [ ] ICCC-5: embodied self-modeling, open-ended developmental learning, collective identity and existential inquiry research; no scripted conclusions or claims of consciousness.
