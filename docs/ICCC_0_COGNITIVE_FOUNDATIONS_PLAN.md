@@ -15,7 +15,12 @@ job 147150237708, independently verified completed success on the exact main
 SHA (push event). Actual job logs: 717 tests, 717 passed, 0 failed, 0 skipped,
 0 cancelled; both diagnostic syntax gates, standalone typecheck and Vite build
 passed. Recheck current main immediately before any ICCC-1 implementation.
-PR #90 remains draft/unmerged. This branch is based on merged main, not #90;
+Reviewed #91 head 29f9269f4821ebd8bf338c229f8d1f9208a953c7: actual PR CI
+47970381817 job 147154665360 and push CI 47970334419 job 147154510985 each
+717/717, zero failed/skipped/cancelled, both syntax gates, typecheck, build.
+All 42 GAIA_MIXED, 74 non-timing GAIA_RELIABILITY, 72 GAIA_LONG records
+match current main byte-for-byte in both jobs. PR #90 remains draft/unmerged.
+This branch is based on merged main, not #90;
 it adds only this plan and does not duplicate or alter the permanent directive.
 
 Reviewed AGENTS, PROJECT_BRIEF, ARCHITECTURE, ROADMAP, PERCEPTION, MEMORY,
@@ -164,89 +169,123 @@ for curiosity. No passive wait action invented for experiment. Passive
 observations are recorded separately, never charged or credited as active
 investigation without matched ticket.
 
-## 4. Evidence, uncertainty and progress (candidate v1)
+## 4. Exact proposed ICCC-1 predictor and evidence contract (Sprint 014)
 
-Begin with small categorical predictors, e.g. binary visible-source presence
-at a remembered location, or actual success/rejection of a known local move
-in a declared context. Missing/occluded, interrupted, forced rest, stale or
-unmatched feedback are censored, not negative labels. Distinguish successful
-movement from verified new information. Define context keys only from
-permitted evidence (task family, target or region, observed terrain/action
-class, bounded recency epoch). Do not pool incomparable outcomes or use
-future facts. A predictor estimates outcomes, not the world's hidden state.
+This supersedes the preliminary examples in the original review. It is a
+proposed frozen v1 experiment contract, not implementation approval.
 
-For K supported outcomes, use symmetric pseudocount 1 and predictive
-p_i=(n_i+1)/(sum(n)+K), with exact deterministic integer quantization
-(e.g. Q=1024 and largest-remainder ties by outcome enum). Prequential
-multiclass Brier loss = sum_i (p_i - 1[i=y])^2 / 2 in [0,1].
-Record prediction before observing label; score only matched actual
-outcome; then update count vector. Counts halve by floor at fixed saturation
-threshold (e.g. total 4096); this forgetting is a modeling choice, not
-evidence of change. Keep two chronological eight-sample loss windows per
-topic; require 16 comparable samples before signed progress =
-max(0, mean(old)-mean(recent)). Report negative progress separately, no
-absolute-error reward. Low support explicitly unknown. For held-out evaluation
-freeze predictor on disjoint evaluator sequences and compare Brier loss
-against uniform, frequency and last-value controls; test no leakage and
-report sample counts. Training/prequential improvement alone does not prove
-generalization.
+### Vocabulary, labels and provenance
 
-Uncertainty representation: finite unresolved question state, evidence age,
-contradictions, count support and predictive dispersion; distinguish unknown
-due to no evidence from irreducible variation. Predictive entropy or Gini
-includes aleatoric variability and is not reducible uncertainty. Use a
-bounded support proxy U = 1/(1+n) for candidate prioritization only (not
-Bayesian information gain or calibrated confidence). A change in an observed
-semantic fact updates evidence and can reopen a question; contradictory
-evidence preserves provenance and temporal context, not fictional certainty.
-A verified visibility/known-target predicate is resolved only when observed,
-not when selected. Question closure counts are separate from learned
-prediction. Raw errors, uncertainty and observed movement cannot award XP,
-skills, nutrition, condition or energy.
+Only two learned categorical families initially, fixed enum order:
 
-Novelty: reuse owned memory and bounded regional counters where available;
-an approximate repeat flag only, not a permanent exact visited map.
-Canonical semantic evidence identity (owner, tick, target, kind, value and
-actual source index) prevents duplicate processing; repeated same fact at
-later ticks refreshes recency, not new discovery. A legitimate new temporal
-sample may train the outcome predictor but earns no duplicate discovery.
-Monotone accepted tick and single consumed ticket guard replay even after
-ring eviction. Store last semantic signature per retained topic, bounded
-approximate region counts; eviction makes old evidence unknown, not novel
-with certainty. No exact lifelong novelty claim with bounded state. Count
-unique lifelong discoveries only in independent evaluator history. Cold
-start probes are limited globally, not reset by topic eviction or key churn.
-On contradiction distinguish new actual evidence from mere time passage;
-never turn a count decay/eviction into positive information.
+| Family | Context key (only locally known inputs) | Outcome enum |
+|---|---|---|
+| source-recheck | family, source kind (food/water), stable source ID, last positively observed tile, registered profile/dose in canonical grid units | 0 = same eligible ID at checked tile with at least one registered dose; 1 = same eligible ID at checked tile with less than one dose; 2 = ID not at checked tile while tile positively visible |
+| local-move | family, observed origin terrain enum, known destination terrain enum, cardinal direction | 0 = actual matching move committed; 1 = actual matching move request rejected by existing executor |
 
-Proposed decision rule (experimental, dimensionless, not scientific constants):
-after hard safety/feasibility checks, rate feasible candidates by
-S = (P + U/4 + N/8) / (1 + localRouteSteps), where P is signed-positive
-progress, U is the support proxy and N is a binary bounded novelty indicator.
-Use integer fixed-point comparisons, stable canonical key ties; no global
-reward addition to survival scores. Only one cold-start probe/16-tick epoch
-from a previously unresolved topic; regular candidate actions limited by
-rolling budget. Known resolved topics not eligible except explicit changed
-evidence or scheduled bounded recheck. Before enough samples, a topic can
-continue within the ordinary investigation budget only if a concrete
-unresolved question remains; no credit for oscillating predictions. After
-four committed attempts without new verified evidence or measurable
-progress (once windows full), suspend for 64 ticks; track censored outcomes
-separately but charge attempt budget to prevent rejection loops. Reprobe
-one only on new permitted evidence or bounded cooldown; repeated lack of
-gain extends cooldown up to 256 ticks, saturating. Eviction cannot reset
-global probe/action quotas. For stationary noisy patterns, use no gain
-despite persistent large error; false learning from chance remains possible,
-test across independent streams and matched contexts. Unlearnability cannot
-be proven from finite samples. No entropy/KL claim for heuristic score.
+Source label 2 says only "not at this visible location at this tick", never
+destroyed or depleted; if same ID is visible elsewhere record separate positive
+location evidence. A visible ID with changed eligibility/profile is contradictory
+evidence; censor that prediction and reopen only with new permitted contract.
+A source label requires a completed local investigation arrival plus immediately
+following accepted observation covering the target; no label from mere proposal,
+movement alone, stale memory, occlusion, skipped observation or absent list when
+the projection did not include that source kind. Match owner, world scope,
+action ID/sequence, planned tick, actual request, actual endpoint, expected next
+observation tick and origin evidence. Move label 1 requires matching actual
+executor rejection, not forced rest, substituted action, observer assertion,
+malformed ticket or missing feedback. Censor interruption, replacement, skipped
+tick and mismatched/invalid input; invalid input rejects without mutation.
+A frontier or terrain-check may resolve a concrete visibility question from
+subsequent actual observation, but has no predictive label in v1. No arbitrary
+target IDs; candidate source key must derive from current/retained own evidence.
+No global stock, hidden coordinates, or prediction of undisclosed biology.
+Separate observation, derived typed proposition, prediction ticket, actual
+outcome, and question-resolution records. Immutable full tuple identity
+(world, owner, tick, origin kind, canonical source index or request sequence,
+typed target, typed value); no lossy hash used as authoritative identity.
+Two different samples may have identical semantic value; accept at most one
+label per matched ticket, and repeated identical fact refreshes recency but
+is not another discovery. Newer contradictory local observation supersedes
+old current assertion without rewriting earlier evidence. A bounded ring
+cannot prove lifelong novelty; evicted is unknown. QA separately retains
+exact observer history outside policy. No discoveries from decay, duplicate
+receipts, or a successful move without verified subsequent information.
 
-Initial numerical caps and ratios are conservative engineering hypotheses,
-not established defaults; predeclare development-only sensitivity (P only,
-U only, N only, no novelty, no progress, no suppression; budgets 1/2/4
-actions per 16 ticks; windows 4/8/16 if within cap or versioned experiment).
-Choose/freeze one configuration before QA-held-out evaluation; report
-negative outcomes and no retuning on held-out. Predictor labels and
-progress computation must be independently reconstructible.
+### Exact arithmetic (integer only)
+
+Use safe integer Number arithmetic, reject negative, unsafe/noninteger or
+unknown values, no bitwise overflow, no floating comparisons. Q=1024.
+Each context has K=3 or 2 counters in enum order, initially zero.
+n=sum(c); invariant 0<=n<=4096, each counter <=4096. Before outcome, set
+d=n+K, a_i=Q*(c_i+1), q_i=floor(a_i/d), r_i=a_i mod d; distribute
+Q-sum(q) units to descending r_i, tie ascending enum. Thus q sums exactly Q.
+Store q in immutable ticket, never recompute from post-outcome counts.
+For a valid label y, compute B=sum((q_i-Q*I(i=y))^2), integer in [0,2Q^2].
+Store loss L=floor((B+Q)/(2Q)), i.e. normalized Brier loss times Q rounded
+nearest half up, in [0,Q]. Update counters only after loss measurement:
+if pre-increment n==4096, replace every c_i by floor(c_i/2), then increment
+label count. No other decay; count halving does not award progress, novelty
+or question resolution. Keep 16 chronological losses per context in FIFO
+(two disjoint contiguous windows of 8); until full, progress unavailable.
+Let signed numerator delta=sum(old8)-sum(recent8) in [-8192,8192].
+Signed progress = delta/(8Q), for reporting; retain delta exactly including
+negative values. Arbitration contribution Pq=max(0,delta) (units 1/(8Q));
+negative delta is deterioration, not positive learning or absolute reward.
+Support proxy Uq=floor(Q/(1+n)) using current post-update count; n may fall
+on saturation, explicitly not evidence of improved knowledge. Nq=Q only
+for bounded unresolved/unfamiliar predicate with current supporting evidence,
+otherwise 0 (unknown due to eviction alone is insufficient). For feasible
+candidate with integer known path length D in [0,63], rank rational
+score numerator = Pq+2*Uq+Nq, denominator=8Q*(1+D); compare integer
+cross-products, stable canonical numeric/enum key ties. For nonpredictive
+frontier/terrain Pq=0. All products < 2^53; no locale sorting. This is exactly
+the original P+U/4+N/8 form without float rounding. Saturating metric counters
+max 2^31-1, overflow does not alter decisions; reject tick+expiry/cooldown
+or sequence overflow before publishing. No score contributes to survival
+utility, XP, energy, matter, skill or relief. Predictive support/dispersion
+is not information gain; count-based uncertainty proxy is not calibrated
+confidence and noise may be irreducible.
+
+Worked oracle vectors: K=3,c=[0,0,0] yields q=[342,341,341].
+K=2,c=[2,0] yields q=[768,256]; y=1 yields B=1179648 and L=576;
+delta=-1024 with full windows gives signed -0.125 and Pq=0.
+c=[4095,1] predicts from unhalved counts then on label 1 becomes [2047,1].
+Verify independent reference with rational/integer arithmetic, include
+ties, zeros, negative progress, saturation, invalid ticket and replay.
+No update on censored outcomes, but selected attempt consumes budget.
+
+### Suppression, ablation and evaluation
+
+Only genuinely unresolved topics eligible. Four selected attempts with no
+new verified semantic evidence and no positive delta after full windows
+cause suspension (cold-start missing delta does not count as progress).
+At most four attempts/active investigation; expiry 32 ticks. Cooldown 64
+ticks, doubles on repeated failed recheck to 128/256 max; only one recheck
+per cooldown or actual contradictory evidence, still subject to global
+quotas. A positive delta alone is not a verified discovery; noisy sample
+fluctuations can produce positive delta, so independent negative controls
+and held-out evaluation are mandatory. Mastered topics stay closed except
+new verified change or explicitly scheduled bounded recheck. Suppression
+and ticket state preserved across restore; eviction cannot reset global
+action/probe quotas. Never infer permanent unlearnability.
+
+Default W=8, B=2 actions per fixed 16 ticks, 1 cold-start probe, >=4 ticks
+between selected attempts, one active and one pending. Development-only
+ablations W=4 or 8 (store <=16 samples; versioned config; delta denominator
+W*Q and rational numerator W*Q*S = max(0,delta)+W*Uq/4+W*Nq/8; for W=4
+multiply numerator/denominator by 2 to keep integers), B=1 or 2,
+P-only/support-only/novelty-only/no-P/no-N and suppression-off within all
+hard caps. Do not test 16-sample windows or 4 attempts per 16 under v1:
+these exceed storage/action limits. Any expanded envelope requires separate
+Architecture/Performance approval and distinct version. Freeze one v1 config
+before hidden QA seeds, no adaptation on holdout. Compare context-conditioned
+predictor to pooled frequency, uniform and last-observed controls; same-context
+frequency is mathematically identical to this predictor, a parity oracle,
+not an expected superiority target. Report held-out Brier using a frozen
+training model and disjoint evaluation sequences; separate online prequential
+progress from out-of-sample improvement. No general learning claim from
+training loss alone.
 
 ## 5. Arbitration and deterministic lifecycle
 
@@ -303,7 +342,7 @@ each boundary and independently reconstruct prefixes.
 
 Proposed initial per-owner hard caps: 32 topic slots, 64 retained evidence
 stamps, 64 saturating regional counters, 8 candidate slots, 1 active
-investigation, 1 pending ticket, max 4 outcomes/topic and 2x8 loss samples.
+investigation, 1 pending ticket, max 3 outcomes/topic and 2x8 loss samples.
 At most 2 curiosity-selected attempts (including rejected) per fixed
 16 logical ticks, one cold-start probe, max 4 attempts per investigation,
 expiry <=32 ticks. Fixed epochs can permit boundary bursts; additionally
@@ -419,7 +458,7 @@ Primary proposed ICCC-1 acceptance criteria, subject to Architecture approval:
 independent subsequent useful local evidence in each of two resource-rich
 development layouts and two held-out layouts, not a scripted target;
 (2) on learnable task controlled evaluation, held-out prediction loss lower
-than uniform and frequency baseline where context genuinely predictive,
+than uniform and pooled frequency baseline where context genuinely predictive,
 and lower than novelty/random matched-budget in useful information per
 attempt on at least a majority of fresh learnable seeds; report ties and
 effect sizes, no generalization beyond cases; require no increase in
@@ -518,3 +557,86 @@ current baseline before implementation. PR #90 remains pending; reconcile final 
 before coding. Existing survival/reacquisition obligations remain open.
 This research does not replicate publications, implement algorithms,
 measure GAIA learning, or establish consciousness. No merge, no activation.
+
+
+## 12. Sprint 014 contract reconciliation and sign-off requests
+
+Reviewed permanent directive blob 62340cae2dab18fcf8f2fb13e0dc9d32be258f28
+at #90 head 820b9ad65f3d011fea42314eb398287ab71931c7. Sections 3–6 and
+the exact predictor above implement the proposed individual ownership,
+permitted evidence, distinct proposal/selection/outcome, survival veto,
+bounded deterministic state, provenance and no host access requirements
+as design constraints only. Sections 7–10 map to staged gates and independent
+acceptance. No change to permanent direction or duplication of #90 files;
+#90 review/merge and any changed directive must be reconciled before ICCC-1.
+The following are explicit requests to specialists for review, not claimed
+agreements. Record written responses and exact reviewed SHAs in #91 before
+Architecture authorises implementation.
+
+World Systems: propose a pure two-phase adapter: observe and derive base
+evaluations without committing action-specific state; select exactly one
+request; construct existing pending adaptive {goal,kind,targetId,sequence,
+search}, recovery {to,survey,returning}, and discovery state from THAT
+request only. Curiosity can only replace optional ordinary explore move;
+no survival/search/return/collection/rest override. Preserve old survey
+counters/commitment semantics as approved, no false survey credit or
+unexecuted discovery target. Bind owner/world, tick, canonical request ID
+and expected endpoint; actual forced rest/rejection reconciles through
+existing feedback once, curiosity ticket censored or labeled as appropriate.
+All-individual pre-action plans, stable-ID actual execution, turnover,
+provisioning, biology, feedback and completion/maintenance order unchanged.
+If adapter cannot meet unchanged-policy equivalence, shadow-only; no
+implementation on World without separately approved contract. Need exact
+selected-action validation, publication and fail-stop prefix review.
+
+Biology: supply detached own-only eligibility projection derived from
+actual physiology/config/physical capacity and current legal action costs;
+no new biological model or artificial reserve. Propose conservative veto
+of any raw food/water/rest urgency >=.55, mandatory rest, requestable
+survival or existing survival commitment, pending valid return/delivery,
+or unknown/insufficient headroom. Veto is additional and cannot override
+existing physiology; .55 is experimental policy threshold not physiological
+fact. Define headroom in actual units and authoritative source; if not
+supported, no active curiosity. No hypothetical nourishment/energy.
+Re-evaluate before selection; executor retains final authority. Require
+positive capacity fixture with remaining stock and actual filled compartment,
+plus separate scarcity and turnover cases.
+
+Performance: review exact hard bounds in section 6, 64 combined input
+record inspections (no pre-copy/traversal of unbounded input), 64 graph
+nodes/256 edges total, eight candidates, 32 topics/64 stamps/64 counters,
+two actions/16 ticks, 32 KiB canonical UTF-8 serialized cap including all
+pending records. Count input work even if candidate is vetoed; canonical
+bounded projection adapter must not hide unbounded scans in policy.
+Fixed-size typed IDs (worldScope opaque bounded <=64 ASCII bytes, numeric
+safe integers; no arbitrary text), deterministic key order; measure bytes,
+heap, CPU and restore at 14/100/1000 owners; profiling only diagnostic,
+never wall clock arbitration. Separate archive retention from cognitive
+bounded state; don't erase physical history. Need cap and cost approval,
+no memory/latency benefit claim.
+
+QA: independently calculate the exact integer oracle and signed vs clipped
+progress; test mismatched tickets, temporal/semantic duplicates, censoring,
+occluded absence, source relocation, saturation, negative progress,
+mastered/noisy/aliased/change tasks, exhausted quotas and eviction/replay.
+Commit hash of independently reserved fresh seed/layout/noise manifest
+before tuning, retain manifest outside specialist policy and reveal only
+after freeze; compare same-context frequency parity, pooled baseline,
+random/novelty/error/support ablations with same safe quotas. Require
+positive verified actual autonomous evidence, no false discoveries, strict
+protected-action and physical parity. Independent saturated own capacity
+positive control with actual receipt and remaining stock (not scarcity).
+Reconstruct failure prefixes from actual requests/receipts, never use
+production scores as oracle. No test or QA acceptance claimed yet.
+
+Survival follow-up belongs only to separate feat/resource-reacquisition-reliability
+branch, no previous M/L/L72 activation or ICCC state. Historical evidence
+already shows never-seen vs seen-but-no-positive-relief; prior firstSight
+alone cannot identify stale/evicted memory. New observer-only classification
+must independently distinguish visible, stale, absent, evicted, unknown,
+known-graph disconnected, own capacity, stock, rest and arbitration.
+No claim of causality from these labels. No cross-branch production changes.
+
+Approval request: review exact v1 design and specialist contract responses,
+then approve only isolated ICCC-1 implementation if satisfactory. New
+documentation head has its own CI gate; prior 717 pass is not transferred.
