@@ -174,3 +174,15 @@ test('raw biological score veto is independent of weighted motivational ranking'
  assert.equal(a.weightedMotivations.find(x=>x.kind==='feed')?.urgency??0,0);
  assert.equal(a.eligibleForOptionalInvestigation,false);
 });
+
+test('fresh reader rejects same-inventory-revision physiology or no-op cursor changes',()=>{
+ const identity={agentId:7,tick:0,actionKey:boundary.actionKey},current={boundary,config:DEFAULT_BIOLOGY,policy:headroom};
+ for(const change of [s=>s.c.advanceIndividual(7,1,{kind:'idle',status:'succeeded'},DEFAULT_BIOLOGY),
+  s=>s.c.provisionDigestiveSolvent({kind:'provision-digestive-solvent',agentId:7,startMs:0,endMs:H,expectedInventoryRevision:0,selections:[]})]){
+  const s=actual();let count=0;
+  assert.throws(()=>assessFreshInvestigationHeadroom(s.i,s.c,identity,()=>{
+    if(++count===2)change(s);return current;
+  }),/changed/);
+  assert.equal(s.i.revision,0);
+ }
+});
