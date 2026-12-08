@@ -2,6 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
+import {createWorld,stepWorld,executeAgentAction} from '../.sim-test/world.js';
+import {individualDrinking} from '../.sim-test/world-drinking.js';
+import {individualFeeding} from '../.sim-test/world-feeding.js';
+import {SUCROSE_FOOD_PROFILE as F} from '../.sim-test/biology/consumption/index.js';
+import {capture} from '../scripts/world-digestive-solvent-audit.mjs';
 import {Q as massQ,S,W,ledger,rejectionReasons,referenceHeat,verifyFabricatedEndpoint} from '../scripts/qa/unified-transaction-reference.mjs';
 import {Q,L,distribution,brier,referenceTrace,progress,classifyTicket,evaluateEvidence} from '../scripts/qa/iccc-reference.mjs';
 
@@ -128,4 +133,67 @@ test('QA S014 evidence provenance, actual-request mismatch and occlusion censori
  assert.deepEqual(evaluateEvidence([row,row,{...row,tick:8},{...row,tick:9,value:'present'}],4,'A'),{accepted:3,novel:2,duplicates:1});
  assert.throws(()=>evaluateEvidence([row,{...row,tick:6}],4,'A'),/out-of-order/);
  assert.throws(()=>evaluateEvidence([row,{...row,owner:5}],4,'A'));
+});
+
+test('QA S014 actual current World scarcity versus occupied-capacity positive controls',()=>{
+ // Existing World only, no curiosity or formation. Privileged fixture
+ // placement and direct actions are explicit, not autonomous learning.
+ function setup({stock=1,loss=0,foodCap=.125}={}){
+  const hub=createWorld(42).hub;
+  const w=createWorld(42,{agentMode:'motivated',resourceMode:'physical',biology:{initial:{hunger:0,thirst:0,fatigue:0,condition:1}},tickDurationSeconds:3600,eventCapacity:4096,
+   drinking:{sources:[{x:hub.x,y:hub.y,massKg:stock,temperatureC:20}],doseKg:.25,bodyCapacityKg:.5,thirstReliefPerKg:1},
+   feeding:{sources:[{x:hub.x,y:hub.y,materialId:F.materialId,foodProfileId:F.id,massKg:.5,temperatureC:25}],biologicalProfileId:F.biologicalProfileId,doseKg:.125,digestiveCapacityKg:foodCap,hungerReliefPerKg:1},
+   waterTurnover:{lossMilligramsPerHour:loss},digestiveSolvent:{version:1,digestiveCapacityNg:250000000000,absorbedCapacityNg:250000000000,totalWaterCapacityNg:500000000000,
+    rateNgPerHour:500000000000,solventToFoodPermille:1000,maxTargetNg:125000000000,bodyReserveQuanta:0,maxSelections:64,fineTransport:false}});
+  const agent=[...w.agents].sort((a,b)=>a.id-b.id)[0];return {w,agent};
+ }
+ const place=({w,agent})=>Object.assign(agent,{x:w.hub.x,y:w.hub.y,energy:100,resting:false});
+ const pair=({w})=>({boundary:capture(w.physicalInventory,w.consumption),history:w.history.snapshot()});
+ const masses=({w,agent})=>{
+  const samples=w.physicalInventory.snapshot().samples;
+  const sum=(owner,material)=>samples.filter(x=>x.ownerId===owner&&x.materialId===material).reduce((n,x)=>n+BigInt(x.massKg*1024)*massQ,0n);
+  const id=agent.id;
+  return {body:sum('body-water:'+id,'water'),digestive:sum('metabolism-digestive-solvent:'+id,'water'),absorbed:sum('metabolism-absorbed-nutrients:'+id,'water'),
+   waste:sum('waste-water:'+id,'water'),crystal:sum('digestive-food:'+id,'sucrose'),sourceWater:sum('deposit:'+w.waterSources[0].id,'water'),sourceFood:sum('deposit:'+w.foodSources[0].id,'sucrose')};
+ };
+ const drink=(z,sequence)=>{place(z);return executeAgentAction(z.w,z.agent,{kind:'drink',targetId:z.w.waterSources[0].id,sequence});};
+ const feed=(z,sequence)=>{place(z);return executeAgentAction(z.w,z.agent,{kind:'feed',targetId:z.w.foodSources[0].id,foodProfileId:F.id,sequence});};
+ function reject(z,kind,sequence,message){
+  const c=z.w.consumption,fn=c[kind];let caught=null,invocations=0;
+  place(z);const b=pair(z);
+  c[kind]=function(q){invocations++;try{return fn.call(this,q);}catch(e){caught=e;throw e;}};
+  try{assert.equal((kind==='drink'?drink:feed)(z,sequence).status,'failed');}finally{delete c[kind];}
+  assert.equal(invocations,1);assert.ok(caught instanceof RangeError);assert.equal(caught.message,message);
+  assert.deepEqual(pair(z),b);return {message,revision:b.boundary.inventory.revision,...masses(z)};
+ }
+ const scarce=setup({stock:.25});
+ assert.equal(drink(scarce,1).drinking.massKg,.25);assert.equal(masses(scarce).sourceWater,0n);assert.equal(individualDrinking(scarce.w,scarce.agent).freeCapacityKg,.25);
+ const sourceRejection=reject(scarce,'drink',2,'Insufficient liquid water');
+ const filled=setup();assert.equal(drink(filled,1).drinking.massKg,.25);assert.equal(drink(filled,2).drinking.massKg,.25);assert.equal(feed(filled,1).feeding.massKg,.125);
+ stepWorld(filled.w);const f=masses(filled);
+ assert.equal(f.body,375000000000n);assert.equal(f.digestive,125000000000n);assert.equal(f.sourceWater,500000000000n);
+ assert.equal(individualDrinking(filled.w,filled.agent).freeCapacityKg,0);
+ const waterCapacity=reject(filled,'drink',3,'Insufficient body reservoir capacity');
+ // At body .375 kg, .25 kg dose exceeds both body and aggregate cap.
+ // Use actual 1/8 kg authority request to discriminate aggregate cap alone.
+ const {w,agent}=filled,c=w.consumption,inv=w.physicalInventory,before=pair(filled);
+ const request={kind:'drink',materialId:'water',phase:'liquid',agentId:agent.id,sourceOwnerId:'deposit:'+w.waterSources[0].id,expectedInventoryRevision:inv.revision,sequence:3,massKg:.125};
+ assert.throws(()=>c.drink(request),{name:'RangeError',message:'Insufficient total retained water capacity'});assert.deepEqual(pair(filled),before);
+ assert.equal(individualFeeding(w,agent).freeCapacityKg,0);assert.ok(f.sourceFood>=125000000000n);
+ const foodCapacity=reject(filled,'feed',2,'Insufficient digestive reservoir capacity');
+ const headroom=setup({loss:250000,foodCap:.25});
+ assert.equal(drink(headroom,1).drinking.massKg,.25);assert.equal(drink(headroom,2).drinking.massKg,.25);assert.equal(feed(headroom,1).feeding.massKg,.125);
+ stepWorld(headroom.w);const h=masses(headroom);
+ assert.equal(h.waste,250000000000n);assert.equal(h.body+h.digestive+h.absorbed,250000000000n);
+ assert.equal(individualDrinking(headroom.w,headroom.agent).freeCapacityKg,.25);
+ assert.equal(drink(headroom,3).drinking.massKg,.25);assert.equal(feed(headroom,2).feeding.massKg,.125);
+ const end=masses(headroom);assert.equal(end.body+end.digestive+end.absorbed,500000000000n);
+ assert.equal(end.crystal,250000000000n);
+ for(const z of [scarce,filled,headroom]){
+  const s=z.w.physicalInventory.snapshot().samples;
+  const total=material=>s.filter(x=>x.materialId===material).reduce((n,x)=>n+BigInt(x.massKg*1024)*massQ,0n);
+  assert.equal(total('water'),BigInt(z.w.drinking.sources[0].massKg*1024)*massQ);
+  assert.equal(total('sucrose'),500000000000n);
+ }
+ console.log('GAIA_QA_S014_ACTUAL_CAPACITY',printable({existingWorld:true,sourceRejection,waterCapacity,aggregateOnly:{message:'Insufficient total retained water capacity',doseNg:125000000000n},foodCapacity,headroomBefore:h,headroomAfter:end,positiveDrinkNg:250000000000n,positiveFeedNg:125000000000n}));
 });
