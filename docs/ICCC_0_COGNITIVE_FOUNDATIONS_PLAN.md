@@ -11,10 +11,10 @@ head 820b9ad65f3d011fea42314eb398287ab71931c7, not yet merged at inspection.
 Main 0f39bbcb86194bc7749653ba2a1fc169c2fef70a is the verified Git ref and
 merge commit of Architecture PR #89. Combined CI 717/717 is reported by
 Architecture; [post-merge main run 47969075273](https://github.com/botsie02-lgtm/gaia/actions/runs/47969075273),
-job 147150237708, was independently inspected while running: checkout,
-dependency install and both diagnostic syntax gates passed, tests in progress,
-typecheck/build pending. Do not equate combined CI with completed main CI.
-Recheck actual logs and exact main immediately before any ICCC-1 implementation.
+job 147150237708, independently verified completed success on the exact main
+SHA (push event). Actual job logs: 717 tests, 717 passed, 0 failed, 0 skipped,
+0 cancelled; both diagnostic syntax gates, standalone typecheck and Vite build
+passed. Recheck current main immediately before any ICCC-1 implementation.
 PR #90 remains draft/unmerged. This branch is based on merged main, not #90;
 it adds only this plan and does not duplicate or alter the permanent directive.
 
@@ -351,7 +351,7 @@ input validation and runtime isolation require separate review.
 
 ## 7. Implementation sequence (all deferred)
 
-1. Approval + actual main CI logs, PR #90 contract acceptance, verify exact
+1. Approval + recheck verified main CI/current main, PR #90 contract acceptance, verify exact
    tree and unchanged historical diagnostics. Preregister validation and
    freeze QA seeds independently. Recover survival/reacquisition work in
    parallel planning; do not fork its authority.
@@ -513,9 +513,8 @@ design choices requiring review, not founder-specified coefficients.
 Need Architecture decision on predictor/context family, numeric caps,
 safety gates and QA holdout protocol. Need World adapter contract to
 avoid stale baseline pending state, Biology own headroom, Performance
-cost review, QA independent capacity positive control. Main post-merge
-CI was not completed at initial inspection; verify actual final status
-before implementation. PR #90 remains pending; reconcile final directive
+cost review, QA independent capacity positive control. Main post-merge CI is now independently verified 717/717; reverify the
+current baseline before implementation. PR #90 remains pending; reconcile final directive
 before coding. Existing survival/reacquisition obligations remain open.
 This research does not replicate publications, implement algorithms,
 measure GAIA learning, or establish consciousness. No merge, no activation.
