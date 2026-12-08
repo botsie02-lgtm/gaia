@@ -122,8 +122,7 @@ test('rejects unsupported phase, endpoint, mass encoding, concentration and over
 // Exact PR #92 schema and same-donor fixture, independently staged here.
 import {captureLumenThermalEvidence as captureLumen,validateLumenThermalSettlement as verifyLumen}
  from '../.sim-test/physics/unified-digestive-thermal.js';
-import {planContinuousDigestiveThermalEndpoint as settle}
- from '../.sim-test/physics/digestive-dissolution-thermal.js';
+import {planVersionedCandidateBinary} from '../.sim-test/physics/reference-contract.js';
 const lumen='metabolism-digestive-lumen:7',ref=referenceStamp(CANDIDATE_REFERENCE_ID);
 const v2=()=>({schemaVersion:2,kind:'prospective-unified-digestive-scope',lifecycleId:'fixture:7',
  revision:9,nextSampleId:20,policy:{individualId:7,donorOwnerId:heat,compositeCapacityNg:400e9,
@@ -145,9 +144,14 @@ const thermalRequest=(s,q)=>({reference:q.reference,crystal:{sampleId:q.crystalI
  massNg:by(s,q.donorId).massKg*1e12,temperatureC:by(s,q.donorId).temperatureC},
  selectedCrystalNg:q.selectedCrystalNg,finalTemperatureMilliC:25000,pressurePa:100000});
 // Explicit hypothetical schema-v2 adjacent fixture, not Chemistry execution.
-// Stage using shared kernel but reconstruct energy from literal oracle in tests.
+// Stage witness-shaped records using the existing versioned reference budget;
+// separate literal oracle reconstructs energy in tests. PR #92 owns the shared kernel.
 function stage(s,q){
- const t=settle(thermalRequest(s,q)),cr=by(s,q.crystalId),sv=by(s,q.solventId),d=by(s,q.donorId);
+ const cr=by(s,q.crystalId),sv=by(s,q.solventId),d=by(s,q.donorId);
+ const {budget}=planVersionedCandidateBinary(q.reference,{kind:'pure-crystal-plus-pure-water',
+ crystalNg:q.selectedCrystalNg,solventWaterNg:sv.massKg*1e12,crystalTemperatureMilliC:25000,
+ waterTemperatureMilliC:25000,finalTemperatureMilliC:25000,pressurePa:100000});
+ const cap=d.massKg*4182,t1=d.temperatureC-budget.requiredHeatIntoSystemJ/cap;
  const ids=[q.crystalId,q.solventId,q.donorId],remaining=cr.massKg-q.selectedCrystalNg/1e12;
  const p={schemaVersion:1,kind:'prospective-unified-digestive-composite',sampleId:s.nextSampleId,
  ownerId:lumen,propertyModel:q.propertyModel,composition:{version:1,kind:'aqueous-carbohydrate-composition-proposal',
@@ -157,15 +161,18 @@ function stage(s,q){
  lineage:{crystalId:q.crystalId,solventId:q.solventId,donorId:q.donorId,formedAtRevision:s.revision+1}};
  const records=s.samples.filter(h=>!ids.includes(h.sampleId));
  if(remaining>0)records.push({...cr,massKg:remaining});
- records.push({...d,temperatureC:t.projectedDonorAfterC},p);records.sort((a,b)=>a.sampleId-b.sampleId);
+ records.push({...d,temperatureC:t1},p);records.sort((a,b)=>a.sampleId-b.sampleId);
  const after={...s,revision:s.revision+1,nextSampleId:s.nextSampleId+1,samples:records};
- const requiredJ=t.budget.requiredHeatIntoSystemJ,projectedLossJ=d.massKg*4182*(d.temperatureC-t.projectedDonorAfterC);
+ const requiredJ=budget.requiredHeatIntoSystemJ,projectedLossJ=cap*(d.temperatureC-t1);
  return {before:s,after,executable:false,witness:{request:q,policy:s.policy,
  proposedRevision:after.revision,proposedNextSampleId:after.nextSampleId,
  before:s.samples.filter(h=>ids.includes(h.sampleId)),
  after:records.filter(h=>ids.includes(h.sampleId)||h.sampleId===p.sampleId),
  createdIds:[p.sampleId],retiredIds:remaining>0?[q.solventId]:[q.crystalId,q.solventId],
- heat:{requiredJ,projectedLossJ,residualJ:projectedLossJ-requiredJ},
+ heat:{modelId:'prospective-digestive-thermal-v1',requiredJ,projectedLossJ,residualJ:projectedLossJ-requiredJ,
+ donorSampleId:d.sampleId,donorMassNg:d.massKg*1e12,donorCapacityJPerK:cap,donorBeforeC:d.temperatureC,donorAfterC:t1,
+ availableBeforeJ:cap*(d.temperatureC-25),availableAfterJ:cap*(t1-25),referenceDissolutionJ:budget.diluteReferenceJ,
+ finiteExcessJ:budget.excessEnthalpyJ,selectedSystemMassNg:(cr.massKg+sv.massKg+d.massKg)*1e12},
  executable:false,committedRevision:null,authorizedHeatJ:null,metabolicEnergyCreditedJ:0}};
 }
 test('canonical lumen v2 witness and continuous settlement agree with independent same-donor reconstruction',()=>{
@@ -189,7 +196,8 @@ test('lumen validator rejects stale full scope, old namespace, and fabricated ad
  for(const mutate of [x=>by(x.after,3).temperatureC+=.001,x=>by(x.after,7).temperatureC=29,
  x=>by(x.after,20).ownerId=product,x=>by(x.after,20).composition.componentsNg['glucose-aqueous']=1,
  x=>by(x.after,20).lineage.donorId=7,x=>x.witness.heat.projectedLossJ+=1,
- x=>x.witness.committedRevision=10,x=>x.after.nextSampleId=22]){
+ x=>x.witness.heat.availableAfterJ+=1,x=>x.witness.heat.modelId='wrong',
+ x=>x.witness.heat.donorBeforeC+=.001,x=>x.witness.committedRevision=10,x=>x.after.nextSampleId=22]){
   const x=copy(p);mutate(x);assert.throws(()=>verifyLumen(s,q,e,x));
  }
  const changed=copy(s);by(changed,7).temperatureC=29;
@@ -197,15 +205,19 @@ test('lumen validator rejects stale full scope, old namespace, and fabricated ad
  assert.throws(()=>captureLumen(s,q,contact()),/contact/);
  assert.throws(()=>verifyLumen(p.after,q,e,p),/Stale/);
 });
-test('shared continuous donor kernel preserves strict reference and representability boundaries',()=>{
+test('lumen independent reconstruction preserves finite heat and representability boundaries',()=>{
  const s=v2(),q=rq(),r=thermalRequest(s,q);
  const old=planDigestiveThermalEndpoint({...r,donor:{sampleId:3,materialId:'water',phase:'liquid',
  massNg:125e9,temperatureMilliC:30000}});
- assert.deepEqual(settle(r),old);
- for(const temperatureC of [NaN,Infinity,24.999,30.001,25,25.1]){
-  assert.throws(()=>settle({...r,donor:{...r.donor,temperatureC}}));
+ const p=stage(s,q),a=verifyLumen(s,q,captureLumen(s,q,ct(q)),p);
+ assert.equal(a.donorAfterC,old.projectedDonorAfterC);
+ for(const temperatureC of [24.999,30.001,25,25.1]){
+  const x=v2();by(x,3).temperatureC=temperatureC;
+  assert.throws(()=>verifyLumen(x,q,captureLumen(x,q,ct(q)),stage(x,q)));
  }
- const a=settle({...r,donor:{...r.donor,temperatureC:29.1234567}});
- assert.equal(a.donorBeforeC,29.1234567);
- assert.throws(()=>settle({...r,donor:{...r.donor,temperatureMilliC:30000}}));
+ const x=v2();by(x,3).temperatureC=29.1234567;
+ const b=verifyLumen(x,q,captureLumen(x,q,ct(q)),stage(x,q));
+ assert.equal(b.donorBeforeC,29.1234567);
+ const huge=v2();by(huge,3).massKg=1000;
+ assert.throws(()=>verifyLumen(huge,q,captureLumen(huge,q,ct(q)),stage(huge,q)));
 });
