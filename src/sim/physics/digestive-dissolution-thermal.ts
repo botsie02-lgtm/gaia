@@ -74,22 +74,13 @@ function pinCp():number {
 /** Conditional endpoint projection from declared distinct sample descriptors.
  * No ownership, coupling, registration, reserve, revision or rate validation.
  * A successful plan is never authorization or a committed heat movement. */
-export type ContinuousDigestiveThermalRequest=Omit<DigestiveThermalRequest,'donor'> & {
-  readonly donor:Readonly<Omit<Feed,'temperatureMilliC'> & {temperatureC:number}>;
-};
-/** Shared prospective settlement: preserve the exact binary64 donor Celsius.
- * Old integer-milliC API remains a strict adapter. No physical authority. */
-export function planContinuousDigestiveThermalEndpoint(r:ContinuousDigestiveThermalRequest) {
+export function planDigestiveThermalEndpoint(r:DigestiveThermalRequest) {
   fields(r,['reference','crystal','solvent','donor','selectedCrystalNg','finalTemperatureMilliC','pressurePa']);
   if(r.finalTemperatureMilliC!==25000||r.pressurePa!==100000)
     throw new RangeError('Unsupported physical endpoint');
   feed(r.crystal,'sucrose','solid',25000,25000);
   feed(r.solvent,'water','liquid',25000,25000);
-  fields(r.donor,['sampleId','materialId','phase','massNg','temperatureC']);
-  int(r.donor.sampleId,1,Number.MAX_SAFE_INTEGER);int(r.donor.massNg,1,MAX_NG);
-  if(r.donor.materialId!=='water'||r.donor.phase!=='liquid'||
-    !Number.isFinite(r.donor.temperatureC)||r.donor.temperatureC<25||r.donor.temperatureC>30)
-    throw new RangeError('Unsupported continuous donor state');
+  feed(r.donor,'water','liquid',25000,30000);
   if(new Set([r.crystal.sampleId,r.solvent.sampleId,r.donor.sampleId]).size!==3)
     throw new RangeError('Thermal feed identities must be disjoint');
   const s=int(r.selectedCrystalNg,1,r.crystal.massNg);
@@ -103,7 +94,7 @@ export function planContinuousDigestiveThermalEndpoint(r:ContinuousDigestiveTher
   const properties=describeSucroseSolution({solventWaterNg:r.solvent.massNg,
     dissolvedSucroseNg:s,temperatureMilliC:25000,pressurePa:100000});
   const demand=budget.requiredHeatIntoSystemJ;
-  const donorCapacityJPerK=r.donor.massNg/1e12*cp,t0=r.donor.temperatureC;
+  const donorCapacityJPerK=r.donor.massNg/1e12*cp,t0=r.donor.temperatureMilliC/1000;
   const donorAvailableJ=donorCapacityJPerK*(t0-25);
   if(!(demand>0)||!(donorAvailableJ>=demand))
     throw new RangeError('Insufficient finite donor heat');
@@ -125,12 +116,4 @@ export function planContinuousDigestiveThermalEndpoint(r:ContinuousDigestiveTher
     nonReferenceDissolutionHeatJ:null,finiteHydrolysisHeatJ:null,authorizedHeatJ:null,
     thermalConductanceWPerK:null,usableMetabolicEnergyJ:0,
     physicalContactVerified:false as const,executable:false as const});
-}
-
-/** Historical milliC input remains strictly validated, no rounding adapter. */
-export function planDigestiveThermalEndpoint(r:DigestiveThermalRequest) {
-  fields(r,['reference','crystal','solvent','donor','selectedCrystalNg','finalTemperatureMilliC','pressurePa']);
-  feed(r.donor,'water','liquid',25000,30000);
-  const {temperatureMilliC,...donor}=r.donor;
-  return planContinuousDigestiveThermalEndpoint({...r,donor:{...donor,temperatureC:temperatureMilliC/1000}});
 }
