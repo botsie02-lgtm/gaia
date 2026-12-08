@@ -24,10 +24,10 @@ owners, waste, other individuals and retired IDs not in visible lineage
 are outside this fixture. No schema migration, stock duplication, new
 production capacity authority or receipt application.
 
-Canonical proposed binary owner: metabolism-digestive-solution:<id>,
-matching Chemistry. Earlier metabolism-digestive-lumen:<id> was a
-hypothetical role, not an alias or second holding. Architecture must
-approve a single production owner namespace. Each composite has one
+Legacy Sprint 013 research owner: metabolism-digestive-solution:<id>,
+retained only in its original scope. Architecture V3 now approves
+metabolism-digestive-lumen:<id> for the new unified nested contract.
+These are distinct research schemas, never owner aliases or migration. Each composite has one
 ID and owner, components have no own IDs. Pure transport must reject
 composites; no extraction of bound water via pure-water route.
 Future union-aware owner queries and actual paired consumption
@@ -142,9 +142,9 @@ projection. Reuse existing planTurnover at matching completed cursor
 to project body-water loss without commit. Do not pretend the projected
 state happened, grant relief, or conflate abstract need/energy scores
 with measured joules. No actual action, mutation, new state or cursor.
-No projected provisioning demand: future approved World adapter must
-also check actual next-stage reserve, physical/route/action feasibility
-and current normal action budget. Controller inputs and config are
+Finalisation below adds a conservative projected provisioning bound.
+Future approved World adapter must still check physical/route/action
+feasibility and current normal action budget. Controller inputs and config are
 trusted detached engineering observations, not authenticated by
 inventory revision; revision alone is not physiological freshness.
 World must bind agent, logical tick, current action-selection boundary,
@@ -182,7 +182,7 @@ and unchanged disabled state. ICCC-1/2 require separate approval.
 
 ## Verification
 
-Eight isolated tests cover prospective repeated formation and occupied
+Original eight isolated tests cover prospective repeated formation and occupied
 capacity, exact accounting and supplemental identity rejection, stage/
 rate/reserve/heat/concentration failure, actual paired ICCC positive
 read-only headroom and restored turnover comparison, all protected
@@ -192,3 +192,111 @@ hypothetical; GAIA_ICCC_BIOLOGICAL_HEADROOM reports actual observation
 and hypothetical projection (test commits turnover on restored copy
 only). Expected 725 tests; actual CI must be retrieved. No World
 activation, no metabolism, no physical dissolution, no curiosity.
+
+## Architecture V3 finalisation — canonical nested schema and fresh headroom
+
+Reviewed head cc9e5614a6a1772779ecff2cc07704b4e2aedabc, PR CI
+47972377411 job 147161383231: actual 725/725, zero fail/skip/cancel;
+both syntax gates, standalone typecheck and build passed. Trace:
+1375000000000 ng retained water and 1250000000000 ng combined digestive
+mass before/after hypothetical legacy formation; 250000000000 ng
+observed body and 187500000000 ng projected after turnover.
+Current main 73b3aca006c590f2da9afc598be0afe2d7ff6c12 includes merged
+ICCC documentation only relative to original base; verified main
+47979471880 job 147184973615: 717/717 and all gates. Keep existing
+specialist branch; no need to import unrelated changes.
+
+Architecture-approved owner metabolism-digestive-lumen:<id> applies
+only to the new nested Chemistry schema. Inspected #92 head
+6889264e20460c1e2999bf70c2d9932a7cd7322a and #95 head
+5beea5eb880aee810376b6ebcbaa35515ff90348. New
+nested-digestive-biological-contract.ts consumes the structurally
+compatible prospective-unified-digestive-scope schemaVersion 2 and
+prospective-unified-digestive-composite schemaVersion 1 with exactly
+one nested AqueousComposition and donorId lineage. No separate pure
+body/absorbed list in the nested scope. Existing flat research code and
+its eight-test evidence remain separate. No automatic conversion or
+alias. The local structural interface is an isolated read-only view,
+not another chemistry representation or authority; once #92 final
+schema is approved, use shared types/validated Chemistry boundaries.
+No dependency on unmerged #92/#95 and no physical executor here.
+Chemistry must still validate all material/thermal/property/lineage
+preconditions; Biology does not certify heat. In particular, this
+read-only biological check neither computes nor validates heat loss
+and rejects heating or donor identity substitution. Binary64 cooled
+donor records survive repeat/restore unrounded.
+
+The body capacity is a separate explicit hypothetical value because
+Chemistry's policy does not carry the registered PhysicalConsumption
+body cap. Enforce grid body/crystal caps and per-sample masses, exact
+owner IDs, distinct live IDs, earlier distinct lineage participants,
+monotonic formation revisions, retired solvent absent and unique,
+all relevant historical roles disjoint, one allocator and one record
+list. Reuse compositionRecord and describeDigestiveAccounting; no
+duplicate total/component fields, unsupported species, foreign/alias
+owner, copied solvent or other independent component IDs. A forged
+historical snapshot is not authenticated: actual integration must
+reconstruct committed prefix and enforce global IDs. Compare adjacent
+hypothetical states with unchanged policy, one revision/allocation,
+exact selected crystal remainder, retired whole solvent, one new
+nested product with matching components/lineage, unchanged donor
+mass/identity and untouched other records. Reject arbitrary equivalent
+total substitutions and new water under unrelated IDs. All seven caps
+remain binding, with aggregate saturated fixture retaining exactly
+500000000000 ng water and zero drinking headroom through two formations.
+Combined cap never released by dissolution; crystalline headroom can
+increase and free-solvent headroom can increase, constrained by combined
+cap. Formation-first scheduling is approved prospectively; residual
+transport bound still not permission or actual transport.
+
+ICCC finalisation uses explicit per-scenario provisioningPolicy matching
+the actual scheduler, current actionKey and current selection boundary.
+No generic physiology constants approved. .55 is the negotiated ICCC-0
+engineering veto ceiling only, not a default or measured need threshold;
+explicit lower ceilings remain possible. Raw hunger/thirst/fatigue
+are [0,1] need scores. Existing rankMotivations urgency is
+raw^2 * configured weight, separate arbitration utility and diagnostic;
+a zero weight cannot bypass a raw or projected need veto.
+Project existing planTurnover with exact current carry. For ordinary
+explore (assumed no food/water change), derive conservative upper
+provisioned whole quanta = min(floored demand from retained crystal
+target, free-owner capacity, projected body above scheduler reserve
+including carry, rate budget). This is the same pre-selection bound
+as merged scheduler, ignoring fragment/selection budget so it cannot
+overestimate body remaining. Post-provisioning body lower bound equals
+post-turnover body minus upper movement. Both must meet max(explicit
+ICCC body floor, scheduler body reserve, backed carry quantum).
+Projection does not commit or assume actual scheduler success. Missing
+registration or invalid boundary blocks; no use of bound water as
+body reserve. Actual next-stage checks still required. Example fixture
+250 g body, 62.5 g existing solvent, 250 g crystals, one hour:
+62.5 g turnover -> 187.5 g body, provisioning upper 125 g -> 62.5 g
+body, below explicit 125 g floor. Test existing scheduler on detached
+restore only; no production change.
+
+assessFreshInvestigationHeadroom is the proposed trusted synchronous
+controller boundary: read current selection/config/policy (not cached
+verdict), match expected individual, logical tick, exact intended
+actionKey; bind paired inventory revision plus actual body, nutrition,
+turnover and provisioning authority objects; re-read current controller
+facts and reject any change, including same-revision elapsed physiology
+or no-op cursor, changed config/route feasibility/policy. It returns a
+non-executable assessment, not a transferable capability. At use,
+re-evaluate on each fresh selection boundary; no future replay.
+Trusted controller still owns actual local action/normal energy
+budget, protected commitment and requestability facts. The synchronous
+reader cannot authenticate a dishonest controller or future action.
+No live World binding and no approved universal policy. Interruption
+means ordinary existing survival action priority at selection, not
+undoing a committed effect or fabricating evidence. The lower-level
+assessInvestigationHeadroom remains isolated fixture calculation, not
+a standalone execution gate.
+
+Eight additional tests (four nested, four ICCC): exact saturated
+partition and repeat with unrounded donor, alias/retired/duplicate/
+foreign rejection, adjacent substitutions and stale/rate/reserve;
+post-provisioning forecast versus actual detached scheduler, current
+selection identity/config/feasibility, raw vs weighted need, same
+revision body/no-op cursor changes. Expected total 733. Actual CI
+required before acceptance. No live activation or new matter/energy/
+relief. No merge.
