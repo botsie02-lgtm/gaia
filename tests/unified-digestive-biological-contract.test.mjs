@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {inspectUnifiedDigestiveScope,assessUnifiedFormation} from '../.sim-test/biology/metabolism/unified-digestive-contract.js';
-import {assessInvestigationHeadroom} from '../.sim-test/biology/investigation-headroom.js';
+import {assessInvestigationHeadroom,assessFreshInvestigationHeadroom} from '../.sim-test/biology/investigation-headroom.js';
 import {PhysicalInventory} from '../.sim-test/inventory/index.js';
 import {PhysicalConsumption,SUCROSE_FOOD_PROFILE as F} from '../.sim-test/biology/consumption/index.js';
 import {createBiologicalState,DEFAULT_BIOLOGY} from '../.sim-test/biology/index.js';
@@ -73,8 +73,9 @@ test('biological eligibility requires contiguous completed stages, rate, body re
 });
 
 const bodyOwner='body-water:7',solventOwner='metabolism-digestive-solvent:7';
-function actual({body=.25,solvent=.125,loss=62500,state={},turnover=true}={}){
+function actual({body=.25,solvent=.125,crystal=0,loss=62500,state={},turnover=true}={}){
  const samples=[];
+ if(crystal)samples.push({ownerId:'digestive-food:7',materialId:'sucrose',phase:'solid',massKg:crystal,temperatureC:25});
  if(body)samples.push({ownerId:bodyOwner,materialId:'water',phase:'liquid',massKg:body,temperatureC:25});
  if(solvent)samples.push({ownerId:solventOwner,materialId:'water',phase:'liquid',massKg:solvent,temperatureC:25});
  const i=PhysicalInventory.initialize(samples);
@@ -86,7 +87,8 @@ function actual({body=.25,solvent=.125,loss=62500,state={},turnover=true}={}){
  return {i,c};
 }
 const headroom={version:1,urgencyCeiling:.55,conditionFloor:.5,minimumBodyWaterNg:125e9,maxDurationMs:H};
-const boundary={agentId:7,tick:0,expectedRevision:0,startMs:0,durationMs:H,optionalExplore:true,
+const provisioningPolicy={version:1,agentId:7,solventToFoodPermille:1000,maxTargetNg:250e9,bodyReserveQuanta:64,maxSelections:64};
+const boundary={agentId:7,tick:0,expectedRevision:0,startMs:0,durationMs:H,actionKey:'explore:fixture',provisioningPolicy,optionalExplore:true,
  survivalCommitment:false,survivalOpportunity:false,mandatoryRest:false,deliveryPending:false,
  normalActionFeasible:true,normalEnergyBudgetSufficient:true};
 const assess=(s,b=boundary,p=headroom)=>assessInvestigationHeadroom(s.i,s.c,DEFAULT_BIOLOGY,p,b);
@@ -129,4 +131,46 @@ test('revision, pairing, duration and boundary validation; no relief after inter
  assert.ok(assess(s,{...boundary,durationMs:H+1}).blockers.includes('duration-budget'));
  assert.throws(()=>assess(s,boundary,{...headroom,urgencyCeiling:.56}),/policy/);
  assert.equal(save(s),old);
+});
+
+import {scheduleDigestiveSolventInterval} from '../.sim-test/biology/metabolism/solvent-scheduling.js';
+test('post-turnover headroom alone is insufficient: conservative provisioning projection matches actual scheduler on detached copy',()=>{
+ const s=actual({crystal:.25,solvent:.0625}),old=save(s),a=assess(s);
+ assert.equal(a.projectedBodyNg,1875e8);
+ assert.equal(a.projectedProvisioningUpperNg,125e9);
+ assert.equal(a.projectedPostProvisioningBodyLowerNg,625e8);
+ assert.ok(a.blockers.includes('projected-post-provisioning-body-floor'));
+ assert.equal(a.eligibleForOptionalInvestigation,false);
+ assert.equal(save(s),old);
+ const j=JSON.parse(old),i=PhysicalInventory.restore(j.i),c=PhysicalConsumption.restore(i,j.c);
+ c.advanceWaterTurnover({agentId:7,startMs:0,endMs:H,expectedInventoryRevision:i.revision});
+ const actual=scheduleDigestiveSolventInterval(i,c,provisioningPolicy,{startMs:0,endMs:H,expectedInventoryRevision:i.revision});
+ assert.equal(actual.proposal.plannedNg,a.projectedProvisioningUpperNg);
+ assert.equal(c.retainedWaterBalances(7).bodyNg,a.projectedPostProvisioningBodyLowerNg);
+ assert.equal(c.retainedWaterBalances(7).totalNg,250e9);
+ console.log('GAIA_ICCC_POST_PROVISIONING '+JSON.stringify({projected:a,actualBodyNg:c.retainedWaterBalances(7).bodyNg,actualProvisionedNg:actual.proposal.plannedNg}));
+});
+test('fresh own-authority selection reader binds individual, tick, exact action, policy, configuration and feasibility',()=>{
+ const s=actual(),old=save(s),identity={agentId:7,tick:0,actionKey:boundary.actionKey};
+ const current={boundary,config:DEFAULT_BIOLOGY,policy:headroom};
+ const fresh=(read=()=>current,expected=identity)=>assessFreshInvestigationHeadroom(s.i,s.c,expected,read);
+ assert.equal(fresh().eligibleForOptionalInvestigation,true);
+ assert.throws(()=>fresh(()=>current,{...identity,tick:1}),/Stale/);
+ assert.throws(()=>fresh(()=>current,{...identity,agentId:8}),/Stale/);
+ assert.throws(()=>fresh(()=>current,{...identity,actionKey:'other'}),/Stale/);
+ for(const changed of [{...current,boundary:{...boundary,normalActionFeasible:false}},
+  {...current,boundary:{...boundary,provisioningPolicy:{...provisioningPolicy,bodyReserveQuanta:65}}},
+  {...current,policy:{...headroom,conditionFloor:.6}},
+  {...current,config:{...DEFAULT_BIOLOGY,hungerPerHour:.05}}]){
+  let count=0;assert.throws(()=>fresh(()=>++count===1?current:changed),/changed/);
+ }
+ assert.equal(save(s),old);
+});
+test('raw biological score veto is independent of weighted motivational ranking',()=>{
+ const s=actual({state:{hunger:.55,thirst:0,fatigue:0}}),
+  rules={...DEFAULT_BIOLOGY,hunger:{...DEFAULT_BIOLOGY.hunger,urgencyWeight:0}};
+ const a=assessInvestigationHeadroom(s.i,s.c,rules,headroom,boundary);
+ assert.ok(a.blockers.includes('hunger-priority'));
+ assert.equal(a.weightedMotivations.find(x=>x.kind==='feed')?.urgency??0,0);
+ assert.equal(a.eligibleForOptionalInvestigation,false);
 });
