@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { validateUnifiedScope, describeUnifiedScope, proposeUnifiedFormation, verifyUnifiedWitness } from '../.sim-test/chemistry/unified-digestive-composite.js';
 import { planBinary64DigestiveSettlement } from '../.sim-test/physics/digestive-thermal-settlement.js';
 import { planDigestiveThermalEndpoint } from '../.sim-test/physics/digestive-dissolution-thermal.js';
-import { restoreCompositeProposal } from '../.sim-test/chemistry/biological-composite-proposal.js';
+import { restoreCompositeProposal, proposeDigestiveDissolution } from '../.sim-test/chemistry/biological-composite-proposal.js';
 import { PhysicalInventory } from '../.sim-test/inventory/index.js';
 import { describeComposition } from '../.sim-test/chemistry/compositional-reactions.js';
 const Q=976562500,W='water-liquid',S='sucrose-aqueous',G='glucose-aqueous',F='fructose-aqueous';
@@ -54,6 +54,9 @@ test('unified partial formation exact mass, elements, independent candidate heat
  assert.equal(a.retainedFoodMatterNg,b.retainedFoodMatterNg);assert.equal(b.embeddedWaterNg,125e9);
  assert.equal(b.freeWaterNg,125e9);assert.equal(b.retainedWaterNg,562.5e9);
  assert.equal(b.crystallineHeadroomNg-a.crystallineHeadroomNg,31.25e9);
+ assert.equal(a.drinkHeadroomNg,37.5e9);assert.equal(b.drinkHeadroomNg,a.drinkHeadroomNg);
+ assert.equal(b.feedHeadroomNg,187.5e9);assert.equal(b.provisionHeadroomNg,175e9);
+ assert.equal(b.compositeHeadroomNg,243.75e9);
  assert.equal(p.executable,false);assert.equal(p.witness.committedRevision,null);assert.equal(p.witness.authorizedHeatJ,null);
  assert.equal(p.witness.metabolicEnergyCreditedJ,0);
  console.log('GAIA_UNIFIED_COMPOSITE_ENDPOINT',JSON.stringify({witness:p.witness,required,loss,accounting:b}));
@@ -172,6 +175,10 @@ test('legacy prospective schema and owner remain separate without aliases',()=>{
   policy:{individualId:7,heatOwnerId:owner.donor,compositeCapacityNg:200e9,combinedCapacityNg:200e9,minimumFreeSolventNg:0},
   samples:[pure(1,owner.food,'sucrose','solid',.03125),water(2,owner.solvent,.125),water(3,owner.donor,.125,30)]};
  assert.deepEqual(restoreCompositeProposal(copy(legacy)),legacy);
+ const old=proposeDigestiveDissolution(legacy,{lifecycleId:'legacy',expectedRevision:0,crystalId:1,solventId:2,heatId:3,dissolvedNg:32*Q});
+ assert.equal(by(old.after,4).ownerId,'metabolism-digestive-solution:7');
+ assert.equal(by(old.after,4).solventWaterNg,125e9);assert.equal(by(old.after,4).dissolvedSucroseNg,31.25e9);
+ assert.throws(()=>validateUnifiedScope(old.after));
  assert.throws(()=>validateUnifiedScope(legacy));assert.throws(()=>restoreCompositeProposal(fixture()));
 });
 test('tampered replay witness cannot publish fabricated products or heat',()=>{
