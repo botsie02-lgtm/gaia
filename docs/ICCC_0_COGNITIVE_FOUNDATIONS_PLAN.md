@@ -694,3 +694,278 @@ audit result yet. Performance and QA sign-off requests remain in section
 seed manifest secrecy, exact integer reference and real positive/negative
 controls. No dependency on unmerged #93/#94 code. Both require Architecture
 acceptance and independently verified exact-head CI before any use.
+
+
+## 13. Sprint 014 final Architecture disposition and contract freeze
+
+Architecture V3 approves categorical predictor, exact integer probability/loss,
+signed progress and nonnegative arbitration contribution, and hard research
+caps. Approval of these design choices does not authorize ICCC-1 implementation,
+integration, default activation or expanded envelopes. Section 13 supersedes
+historical pending wording in sections 1, 11 and 12.
+
+Permanent #90 merged at main 73b3aca006c590f2da9afc598be0afe2d7ff6c12.
+Actual [main CI 47979471880](https://github.com/botsie02-lgtm/gaia/actions/runs/47979471880),
+job 147184973615: 717/717, zero failures/skips/cancellations, build and gates
+successful. Directive blob unchanged (62340cae2dab18fcf8f2fb13e0dc9d32be258f28);
+only architecture/roadmap/directive docs differ from old main. Reviewed #91
+head 025602ce766a540526f799061218cc18b988bcf2 actual PR CI 47972786312,
+job 147162755092: 717/717 zero failures/skips/cancellations, both syntax
+gates, typecheck and build. New documentation head requires separate CI.
+No source or test changes; no branch merge by Intelligence. Recheck current
+main and exact combined tree before any future implementation.
+
+### World actual-request interface — proposed final normative boundary
+
+World #94 ef162eb88fb50ecf2f425e22a992d21f022cdede and written response
+(comment 7503760043) agree on one observation/reconciliation, pure selection,
+then finalization of actual request. No generic finalizer yet implemented.
+Intelligence fixes the intended interface contract, subject to final World
+and Architecture review:
+
+- Input: single immutable already-authorized observation/memory pair, own
+  capability/physiology and existing recovery/discovery state at a completed
+  boundary; detached current action eligibility. Reconcile prior genuine
+  survey/source/commitment facts exactly once independently of selection.
+- Proposal: existing policy result and separately bounded curiosity proposal;
+  cannot publish either nextState, take a second observation or execute.
+  Disabled path must be byte-for-byte equivalent to baseline; unchanged
+  selection finalizer must produce identical actual decision, commitment,
+  adaptive/recovery/discovery and feedback states, including ordinary rejected
+  or forced-rest outcomes, not just equivalent score or endpoint.
+- Select only a legal alternative ordinary-explore cardinal move if baseline
+  selected ordinary explore move, no mandatory rest, active survival/search/
+  reacquisition, requestable survival, valid return/delivery, collection or
+  protected commitment, both raw and weighted urgency vetoes clear and fresh
+  Biology eligibility passes. No idle/rest/harvest/feed/drink/return override.
+  No second attempt when vetoed; delegate baseline without curiosity attempt.
+- Finalize once from the reconciled facts and actual selected action, keeping
+  explore goal, null target/sequence, search=false, survey=null, returning=false,
+  unchanged baseline observation-derived discovery target. Preserve previous
+  real survey reconciliation and existing commitment accounting. No arbitrary
+  patching of another proposal's pending state; if exact reconstruction is
+  not demonstrated, shadow-only. Identity tuple = worldScope, ownerId,
+  logicalTick, per-owner selected-request sequence (safe monotone integer),
+  actual request enum and canonical action payload (move origin and endpoint);
+  investigation sequence and immutable origin evidence attached separately.
+  A move request identity is not a physical transaction identity. Actual
+  feed/drink retain existing target/profile/sequence/receipt identifiers.
+- World owns stable all-individual plan-finalize then execution order, actual
+  dispatch and executor receipt, outcome kind/status/reason and actual position.
+  No late substitution, re-dispatch, fabricated idle or second executor.
+  Actual feedback matches original request identity even on rejection or
+  forced rest. Rejected movement with matching real executor rejection is
+  local-move label 1; it is not a movement outcome success, and source/
+  visibility ticket is censored. Forced rest/replacement is censored for both.
+  Local move label 0 needs committed exact endpoint. A source recheck
+  uses one valid arrival ticket and next logical observation at actual
+  checked location; require included source kind and visible tile. No
+  source label if movement fails, next observation skipped or occluded.
+  Mismatched/foreign/future/duplicate input rejects or explicit censor as
+  specified, no fabricated learning. Consumed ticket cannot be used again.
+- Feedback publication retains actual original request, exact committed
+  receipt/endpoint and phase marker before any later cognitive processing.
+  If later stage fails, World fail-stop retains physical committed prefix
+  and actual exception; no rollback fiction, no replay of committed action,
+  no fabricated completed tick. Standalone cognitive snapshot restore
+  permits pending/awaiting observation without reexecution; does not imply
+  full World restore. World owns trusted boundary and lifecycle integration.
+
+ICCC-1 starts with isolated predictor/evidence/state experiments; no live
+adapter changes or active override until separate approval and tested parity.
+Actual World autonomous curiosity acceptance remains ICCC-2. The prior
+test-only narrow adapter is evidence of feasibility, not authority or a
+generic validated finalizer.
+
+### Biology headroom — actual own-authority veto
+
+Biology #93 cc9e5614a6a1772779ecff2cc07704b4e2aedabc and written response
+7503746282 agree on paired inventory/consumption, actual/projected raw
+normalized needs and floor checks, existing action feasibility and
+normal action budget, registered turnover and provisioning. Adopt the
+following necessary design boundary, not permission to run an action:
+
+Trusted privileged adapter supplies only detached immutable owner/world,
+tick, selection-request identity, current physiology/config identity,
+inventory/consumption identity and revision, completed turnover/provisioning
+cursors, actual current action feasibility, ordinary action budget and
+modeled interval, and eligibility/blocker codes. Cognition receives no
+inventory/consumption handles or privileged other-owner data. Freshness
+requires matching current actual own physiology/config/cursors and request,
+not merely revision. No use of stale projection, inferred stock or invented
+joules. Explicit unsupported or missing prerequisite vetoes; unexpected
+authority error propagates via real failure contract, not disguised veto.
+
+Both current AND projected raw hunger/thirst/fatigue must be strictly
+below min(explicit approved ceiling <=.55, configured need threshold)
+and weighted urgency separately below Intelligence .55 veto; condition
+strictly above explicit scenario floor; body-water actual/projected above
+approved reserve inclusive of exact turnover carry and actual prospective
+provisioning, aggregate retained/occupied and crystal capacity verified
+without duplicate composite water. No universal reserve floor, duration,
+rate, or physiological energy constant. Normal action budget is existing
+mechanism, not metabolic joules. Use Biology's current-authority pure
+projector for the approved interval and conservative exertion; projected
+turnover and provisioning must respect their actual stage order, exact
+cursors and authority; no actual commit at planning. No speculative
+dissolution, food clearance, absorption, metabolic benefit or reserve
+release. If projected provisioning cannot yet be assessed from supported
+fresh authority, fail closed for active curiosity. After dispatch, preserve
+actual physical stages and once-only biology; at next planning boundary
+re-evaluate and interrupt immediately if protected. Actual executor may
+reject or force rest; no late substitution. Explicitly unsupported
+legacy/no-turnover/no-provisioning profiles have no active gate. Any
+positive test requiring active investigation must establish approved
+resource-rich real eligibility, not relax the veto or use a synthetic
+boolean as authority.
+
+#93 current implementation projects turnover but not provisioning; final
+projection remains Biology-owned unresolved implementation dependency.
+Do not invent the formula or claim integrated eligibility. QA independently
+verifies adjacent real reserve and action outcomes, not trusting the
+candidate assessment. Architecture must accept exact final #93/#94
+contracts before active selection. No curiosity-induced physiological
+relief, experience award or physical effects.
+
+### Performance compact serialization research — target retained
+
+Performance #97 2ba3198d59793d87bac2f67bb2b394f40fa796e8 actual PR
+CI 47972795772 job 147162787022: 721/721. Independently reviewed
+COMPOSITE_HISTORY_AND_COGNITIVE_BUDGETS.md and 18 measured standalone
+synthetic workload rows. At 1000 owners/1000 ticks ordinary median
+13938 bytes (p95 13939, max 14004), stress median 20414 (max 20489).
+Ordinary target 8192 bytes MISSED by 5746 bytes (about 41.2% reduction
+from current median required). All measured snapshots under 32768,
+but this does not prove bound for full approved schema or actual policy.
+Stress p95 tick 6.309ms, sampled heap 281.8MiB/RSS332MiB at final interval
+are synthetic fixture costs, not ICCC-World overhead. Do not waive target.
+
+Agree with compact versioned canonical tuple/column encoding research.
+Keep readable diagnostic export separate from canonical restorable state.
+Proposed research arms (not production migration): A canonical full field
+JSON; B fixed enum-tagged tuples with one owner/world/config envelope and
+per-record relative or absolute safe integer tick, compact field positions;
+C column arrays for uniform topic counts and loss windows with explicit
+lengths, and typed evidence dictionaries with collision-free canonical
+integer indices local to snapshot. Optional values use explicit null/tag,
+never lossy omitted field inference. A decoder must recover exactly the
+same typed semantic state including evidence provenance, loss chronology,
+full signed delta, quota epochs/cooldowns, saturation, request sequence,
+actual receipt/endpoint, active/pending and protected references. Shared
+header owner/scope may replace repeated fields only within same-owner
+snapshot; preserve original owner in reconstructed state. No lossy hash
+as identity, rounding, dropped evidence, arbitrary compression or hidden
+second store. Use fixed schema version, config digest and canonical
+field/enum order, canonical sort independent of locale; preserve temporal
+sequence separately. Reject malformed/unknown versions, invalid integer,
+noncanonical order, overflow, foreign scope/owner, missing or dangling
+protected refs; reencode and compare exact canonical bytes. Reference
+semantic state equality across encodings, each encoding exact canonical
+roundtrip and identical continuation at every ticket phase. Include
+max-length scope, safe-integer extremes, saturated counts and rings,
+churn, protected slots, all required metadata. No compressed byte cap
+substitution or physical history truncation.
+
+8 KiB ordinary median canonical UTF-8 bytes per owner target, 32 KiB
+hard cap for EVERY accepted owner snapshot, including headers, active/
+pending, evidence and retained diagnostics, not just payload. 8 KiB miss
+blocks recommended budget acceptance; 32 KiB hard overflow rejects
+before publication. No field shedding or increased cap to achieve target.
+Explicit approved encoding and restore API needed; no claim current JSON
+already meets target. 32 topics, max 3 outcomes/topic (the original #97
+and #98 four-outcome generic probe is a conservative envelope, not an
+approved fourth label), 16 losses, 64 evidence,64 regions,8 candidates,
+1 active/1 pending,2 attempts/16 ticks,1 probe,4 tick spacing,4 per
+investigation/32 tick expiry. Actual input inspections <=64 across
+combined permitted records, nodes<=64/edges<=256 across all candidates;
+account for adapter and temporary buffers, no unbounded pre-copy or
+sorting. Diagnostic archive separate; preserve all physical history and
+reconstructible cognitive committed evidence outside policy only with
+approved archival contracts. Profile 14/100/1000 owners at 200/600/1000
+ticks, ordinary/saturated/churn/max-work and pending/restore phases,
+same semantic state, disabled/shadow/active arms only when authorized,
+three warmups/five fresh measured processes per arm, actual p50/p95/max
+bytes and heap/RSS/CPU/GC/wall costs, publication and restore costs.
+No timing-driven policy. Runtime acceptance threshold must be agreed
+before blind evaluation. Requested Performance #97 compact benchmark
+and QA cross-encoding oracle; no claim target achieved yet.
+
+### QA independent evidence and blind evaluation contract
+
+QA #98 7827617dd49558a70d60c0af99bd5580c6ccc8f1 actual PR CI
+47973296529 job 147164458680: 726/726. Independently inspected
+INDEPENDENT_ICCC_VALIDATION_PROTOCOL.md and scripts/qa/iccc-reference.mjs.
+Reference BigInt largest-remainder Q=1024, half-up Brier and score-before-
+halve count saturation at 4096, signed window delta vs clipped ranking
+agree with approved v1. Same-context frequency is parity oracle, pooled
+frequency is distinct comparator. Require K=2 move and K=3 source,
+two 8-sample windows default; W4/B1 ablations only within caps and
+development-only. QA generic K<=4 oracle not extra production label.
+Extend independent oracle W4 rational ranking and tie fixtures before
+evaluating ablations. Candidate choice and proposal must not receive
+oracle or hidden labels. Frozen disjoint prediction evaluation and actual
+selected/attempted/committed/verified evidence, no passive or fabricated
+discoveries credited.
+
+Important integration audit clarification: current fabricated reference
+classifyTicket uses outcome.actual===ticket.request before testing rejected
+status. Actual World ResolvedAction.kind is 'rejected' for executor
+rejection, while requested remains 'move'. Define detached actual-outcome
+mapping explicitly or update QA oracle to match request identity
+independently of actual kind and allow actual=='rejected' only with
+real matched executor rejection; test forced rest, mismatched endpoint,
+censored source and genuine move rejection. Do not label a forced-rest
+replacement as rejection of movement or count observer exceptions as
+executor results. Existing passing fabricated reference is not proof of
+this actual-world binding. Request QA reconciliation, not a defect
+assertion about an unimplemented adapter.
+
+For noisy negative control use fixed predeclared 64-tick warm-up, report
+valid sample support per topic; do not indefinitely extend warm-up when
+safety/budget limits prevent 16 samples. Signed progress unavailable
+until 16 comparable samples; report under-supported and zero-eligible
+runs separately, no learning claim or favorable exclusion. <=25% persistent
+noise attempt allocation after warmup when a learnable alternative exists,
+otherwise abstain; finite chance improvement is not robust learning.
+Report negative controls and strict per-horizon paired survival gate
+unchanged. QA must freeze definition of useful fact, metrics, scoring
+thresholds, seed/layout mapping and exact candidate/config before blind
+runs; no tuning on holdout. Existing public salted commitment covers
+50 fresh cases, 300 distinct values, no seed disclosure. Durable restricted
+custody and authorized blind runner are still blockers (private manifest
+retained in QA runtime only); do not access or disclose keys/seeds.
+If lost/exposed, transparently replace and recommit before tuning as
+QA protocol requires; no invented recovery. No use of public CI logs
+to reveal hidden seeds. Independent exact evidence/actual prefix and
+compact decode semantic oracle required.
+
+Actual capacity evidence is now positive independently: #96 PR CI
+47972598131 job 147162129858, 719/719, full .125kg crystal/.5kg body
+with source stock 15.875/39.5kg, rejected next requests, zero headroom,
+no mutation, R blocks both weighted urgent needs. #98 actual
+GAIA_QA_S014_ACTUAL_CAPACITY independently distinguishes exhausted
+source, body, crystal and aggregate-only retained capacity; actual
+authorized turnover frees headroom and allows 250g drink and 125g feed.
+These are direct-action controlled fixtures, not autonomous inquiry.
+Six #96 terminal R workloads no repeated-both, no urgent stock/capacity
+classification, memory32 navigation retention vs memory128 recency
+confounded; survival branch e096bccf8786cd92a029f01f4620e7be90bf3ebf
+documents actual 16 checkpoints, recommend persistent reacquisition
+and local route recovery in separate isolated research. Never activate
+historical M/L/L72. No survival regression may be averaged away.
+Separate unsupported physical digestion/metabolism from intelligence.
+
+### Final recommendation and blockers
+
+ICCC-0 design numerical and hard-cap disposition approved by Architecture;
+recommend acceptance as documentation foundation. Final contract definitions
+above align with specialist written design responses; no approval of
+unfinished production adapters or exact future implementations. Need final
+World selected-request parity and identity, Biology post-turnover/post-
+provisioning reserve and freshness, Performance compact <=8 KiB ordinary
+target and measured full schema <=32 KiB hard cap, QA actual rejection
+mapping and durable blind custody. Exact new specialist heads and CI must
+be reviewed once supplied. No authoritative curiosity, shared cognition,
+communication, self-modeling, host/network access or experience rewards.
+No ICCC-1 implementation until explicit Architecture authorization. No
+specialist merge. Existing survival assignment stays separate.
