@@ -305,7 +305,7 @@ success. Active investigation interrupted immediately by vital needs,
 mandatory rest, valid delivery, active survival commitment/search/reacquisition
 or physical/route infeasibility. Recheck safe eligibility each tick. In
 ICCC-1 only replace optional base explore when no protected commitment
-exists, no raw biological urgency >= existing .55 recovery benchmark,
+exists, no raw biological arbitration urgency >= existing .55 recovery benchmark,
 no mandatory rest, no requestable survival or delivery opportunity, and
 approved own headroom. The .55 is a conservative additional veto, not a
 physiological threshold; Biology/Architecture must approve any headroom
@@ -640,3 +640,57 @@ No claim of causality from these labels. No cross-branch production changes.
 Approval request: review exact v1 design and specialist contract responses,
 then approve only isolated ICCC-1 implementation if satisfactory. New
 documentation head has its own CI gate; prior 717 pass is not transferred.
+
+### Cross-specialist review — exact Sprint 014 heads
+
+World Systems [#94](https://github.com/botsie02-lgtm/gaia/pull/94) at
+ef162eb88fb50ecf2f425e22a992d21f022cdede, section 4 of
+UNIFIED_WORLD_PROGRESSION_CONTRACTS, independently inspected.
+Intelligence concurs with proposed observation-fact / selection-side-effect
+split, conditional ordinary-explore substitution, unchanged goal explore,
+target/sequence null, search=false, survey=null, returning=false,
+no altered discovery target. Existing commitment and previous true survey
+reconciliation preserved. The narrow test-only endpoint-rebinding fixture
+is not a generic finalizer or live authority. Do not publish a modified
+arbitrary recovery snapshot. Source-recheck ticket is issued only for the
+last planned local move whose subsequent visibility predicate is expected;
+earlier path steps can be movement predictions, not source labels. Actual
+matched rejection is a local-move label, but censors source/visibility
+prediction; forced rest censors both. A direct executor experiment is not
+a live World integration. No selection late-replacement after dispatch.
+Request World response on exact action identity and unchanged-selection
+finalizer equality and prefix publication. Still pending approval.
+
+Biology [#93](https://github.com/botsie02-lgtm/gaia/pull/93) at
+cc9e5614a6a1772779ecff2cc07704b4e2aedabc, investigation-headroom.ts and
+UNIFIED_DIGESTIVE_BIOLOGICAL_CONTRACT, independently inspected.
+Accept proposed conservative read-only necessary veto, not authorization:
+requires actual paired consumption/inventory, provisioning AND turnover
+registrations, current matching interval cursors, exact body water floor,
+explicit scenario condition floor/duration cap, full-intensity detached
+one-interval physiology and turnover projection. Distinguish raw normalized
+hunger/thirst/fatigue from weighted motivation utility: both this stricter
+Biology ceiling min(.55, configured threshold) on current/projected raw
+need and existing Intelligence arbitration veto apply. Do not confuse either
+with measured joules or physical energy. Biology receives privileged own
+authority in trusted adapter only; curiosity receives detached eligibility
+and tick/request-bound own data, not inventory/consumption. Unsupported
+registrations or unknown facts fail closed (including controlled exception
+at boundary; unexpected failure must not be misreported as mere veto).
+No default body/condition/duration thresholds; fixture values not defaults.
+Require freshness binding to actual owner/tick/physiology/config/cursors,
+not revision alone. Need actual next-stage provisioning reserve recheck
+before integration; Biology projection intentionally omits provisioning.
+No active ICCC in legacy/no-turnover/no-provisioning mode; isolated synthetic
+predictor fixtures remain non-authoritative and positive active experiments
+must use approved real headroom before claiming eligibility. Request Biology
+review of this interpretation and positive available-stock capacity fixture
+on separate survival #96. No sign-off or CI result inferred from draft.
+
+QA branch feat/unified-transaction-and-curiosity-audit-foundations exists;
+at inspection compared identical to current main; no independent new
+audit result yet. Performance and QA sign-off requests remain in section
+12 and PR conversation; no completed response asserted. Preserve separate
+seed manifest secrecy, exact integer reference and real positive/negative
+controls. No dependency on unmerged #93/#94 code. Both require Architecture
+acceptance and independently verified exact-head CI before any use.
