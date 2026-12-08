@@ -134,3 +134,187 @@ export function validateUnifiedDigestiveThermal(input:CompositeSnapshotProposal,
     authorizedHeatJ:null,thermalConductanceWPerK:null,nonReferenceDissolutionHeatJ:null,
     finiteHydrolysisHeatJ:null,usableMetabolicEnergyJ:0,executable:false as const});
 }
+
+
+// Schema-v2 observation contract, structurally compatible with Chemistry PR #92.
+// Deliberately no import of an unmerged branch and no second scope authority.
+// The older API above is retained solely for Sprint 013 fixture compatibility.
+import type { PersistentSample } from '../inventory/index.js';
+import type { AqueousComposition } from '../chemistry/compositional-reactions.js';
+import { compositionRecord } from '../chemistry/compositional-reactions.js';
+import { compartmentOwnerId } from '../biology/metabolism/compartments.js';
+import { transportSplitKg } from '../biology/metabolism/transport-mass.js';
+import { planContinuousDigestiveThermalEndpoint } from './digestive-dissolution-thermal.js';
+import type { ReferenceStamp } from './reference-contract.js';
+
+export interface LumenCompositeView {
+  readonly schemaVersion:1;
+  readonly kind:'prospective-unified-digestive-composite';
+  readonly sampleId:number;
+  readonly ownerId:string;
+  readonly propertyModel:'binary-sucrose-water-v1';
+  readonly composition:AqueousComposition;
+  readonly lineage:Readonly<{crystalId:number;solventId:number;donorId:number;formedAtRevision:number}>;
+}
+export interface LumenScopeView {
+  readonly schemaVersion:2;
+  readonly kind:'prospective-unified-digestive-scope';
+  readonly lifecycleId:string;
+  readonly revision:number;
+  readonly nextSampleId:number;
+  readonly policy:Readonly<{individualId:number;donorOwnerId:string}>;
+  readonly samples:readonly (PersistentSample|LumenCompositeView)[];
+}
+export interface LumenFormationRequestView {
+  readonly kind:'propose-digestive-binary-formation';
+  readonly lifecycleId:string;
+  readonly expectedRevision:number;
+  readonly expectedNextSampleId:number;
+  readonly individualId:number;
+  readonly reference:ReferenceStamp;
+  readonly propertyModel:'binary-sucrose-water-v1';
+  readonly crystalId:number;
+  readonly solventId:number;
+  readonly donorId:number;
+  readonly selectedCrystalNg:number;
+}
+export interface LumenFormationView {
+  readonly before:LumenScopeView;
+  readonly after:LumenScopeView;
+  readonly executable:false;
+  readonly witness:Readonly<{
+    request:LumenFormationRequestView;
+    before:readonly (PersistentSample|LumenCompositeView)[];
+    after:readonly (PersistentSample|LumenCompositeView)[];
+    createdIds:readonly number[];
+    retiredIds:readonly number[];
+    proposedRevision:number;
+    proposedNextSampleId:number;
+    policy:LumenScopeView['policy'];
+    heat:Readonly<{requiredJ:number;projectedLossJ:number;residualJ:number}>;
+    executable:false;committedRevision:null;authorizedHeatJ:null;metabolicEnergyCreditedJ:0;
+  }>;
+}
+export interface LumenThermalEvidence {
+  readonly schemaVersion:2;
+  readonly referenceId:typeof CANDIDATE_REFERENCE_ID;
+  readonly scopeKey:string;
+  readonly requestKey:string;
+  readonly contact:DeclaredThermalContact;
+}
+function ordered(s:LumenScopeView) {
+  if(s.schemaVersion!==2||s.kind!=='prospective-unified-digestive-scope'||
+    !Array.isArray(s.samples)||typeof s.lifecycleId!=='string'||!s.lifecycleId||
+    !Number.isSafeInteger(s.revision)||s.revision<0||
+    !Number.isSafeInteger(s.nextSampleId)||s.nextSampleId<1||
+    !Number.isSafeInteger(s.policy.individualId)||s.policy.individualId<1||
+    !/^prospective-heat:[a-zA-Z0-9_-]+$/.test(s.policy.donorOwnerId))
+    throw new RangeError('Invalid lumen thermal scope');
+  const samples=[...s.samples].sort((a,b)=>a.sampleId-b.sampleId);
+  if(new Set(samples.map(h=>h.sampleId)).size!==samples.length||
+    samples.some(h=>!Number.isSafeInteger(h.sampleId)||h.sampleId<1||h.sampleId>=s.nextSampleId))
+    throw new RangeError('Invalid lumen allocation or duplicate ID');
+  return {...s,samples};
+}
+function lumenPure(s:LumenScopeView,id:number,ownerId:string):PersistentSample {
+  const h=s.samples.find(v=>v.sampleId===id);
+  if(!h||'kind' in h||h.ownerId!==ownerId)throw new RangeError('Wrong lumen thermal participant');
+  fields(h,['sampleId','ownerId','materialId','massKg','temperatureC','phase']);
+  return h;
+}
+function lumenParticipants(s:LumenScopeView,q:LumenFormationRequestView,c:DeclaredThermalContact) {
+  fields(q,['kind','lifecycleId','expectedRevision','expectedNextSampleId','individualId','reference',
+    'propertyModel','crystalId','solventId','donorId','selectedCrystalNg']);
+  fields(c,['kind','donorSampleId','solventSampleId','donorOwnerId','productOwnerId']);
+  if(q.kind!=='propose-digestive-binary-formation'||q.propertyModel!=='binary-sucrose-water-v1'||
+    key(q.reference)!==key(referenceStamp(CANDIDATE_REFERENCE_ID))||
+    q.lifecycleId!==s.lifecycleId||q.expectedRevision!==s.revision||
+    q.expectedNextSampleId!==s.nextSampleId||q.individualId!==s.policy.individualId)
+    throw new RangeError('Stale or incompatible lumen request');
+  const ids=[q.crystalId,q.solventId,q.donorId];
+  if(new Set(ids).size!==3||ids.some(n=>!Number.isSafeInteger(n)||n<1))
+    throw new RangeError('Aliased lumen thermal participants');
+  const productOwner=compartmentOwnerId(q.individualId,'digestive-lumen');
+  if(c.kind!=='hypothetical-direct-contact'||c.donorSampleId!==q.donorId||
+    c.solventSampleId!==q.solventId||c.donorOwnerId!==s.policy.donorOwnerId||
+    c.productOwnerId!==productOwner)throw new RangeError('Missing or incompatible lumen contact');
+  const crystal=lumenPure(s,q.crystalId,compartmentOwnerId(q.individualId,'digestive-food'));
+  const solvent=lumenPure(s,q.solventId,compartmentOwnerId(q.individualId,'digestive-solvent'));
+  const donor=lumenPure(s,q.donorId,s.policy.donorOwnerId);
+  if(crystal.materialId!=='sucrose'||crystal.phase!=='solid'||crystal.temperatureC!==25||
+    solvent.materialId!=='water'||solvent.phase!=='liquid'||solvent.temperatureC!==25||
+    donor.materialId!=='water'||donor.phase!=='liquid')throw new RangeError('Unsupported lumen feed state');
+  const crystalNg=transportKgToNg(crystal.massKg),waterNg=transportKgToNg(solvent.massKg),
+    donorNg=transportKgToNg(donor.massKg),selected=validateTransportNg(q.selectedCrystalNg,1);
+  if(!isLegacyGridMassNg(crystalNg)||!isLegacyGridMassNg(selected)||selected>crystalNg)
+    throw new RangeError('Invalid lumen crystal partition');
+  return {crystal,solvent,donor,crystalNg,waterNg,donorNg,selected,productOwner,ids};
+}
+/** Bind the complete Chemistry-validated scope and request, not an authorization.
+ * Caller must first use Chemistry's validateUnifiedScope; this is not a substitute. */
+export function captureLumenThermalEvidence(input:LumenScopeView,q:LumenFormationRequestView,c:DeclaredThermalContact):LumenThermalEvidence {
+  const s=ordered(input);lumenParticipants(s,q,c);
+  return Object.freeze({schemaVersion:2,referenceId:CANDIDATE_REFERENCE_ID,scopeKey:key(s),
+    requestKey:key(q),contact:Object.freeze({...c})});
+}
+/** Validate actual hypothetical adjacent schema-v2 records from Chemistry.
+ * No staging callback, no mutation, no execution, no receipt application. */
+export function validateLumenThermalSettlement(input:LumenScopeView,q:LumenFormationRequestView,
+  e:LumenThermalEvidence,proposal:LumenFormationView) {
+  fields(e,['schemaVersion','referenceId','scopeKey','requestKey','contact']);
+  const s=ordered(input);
+  if(e.schemaVersion!==2||e.referenceId!==CANDIDATE_REFERENCE_ID||
+    e.scopeKey!==key(s)||e.requestKey!==key(q)||key(ordered(proposal.before))!==key(s))
+    throw new RangeError('Stale or incompatible lumen thermal evidence');
+  const p=lumenParticipants(s,q,e.contact);
+  const thermal=planContinuousDigestiveThermalEndpoint({reference:q.reference,
+    crystal:{sampleId:q.crystalId,materialId:'sucrose',phase:'solid',massNg:p.crystalNg,temperatureMilliC:25000},
+    solvent:{sampleId:q.solventId,materialId:'water',phase:'liquid',massNg:p.waterNg,temperatureMilliC:25000},
+    donor:{sampleId:q.donorId,materialId:'water',phase:'liquid',massNg:p.donorNg,temperatureC:p.donor.temperatureC},
+    selectedCrystalNg:p.selected,finalTemperatureMilliC:25000,pressurePa:100000});
+  // Literal independent candidate reconstruction, no duplicated spendable energy.
+  const n=p.selected/342297000000,m=n/(p.waterNg/1e12);
+  const referenceJ=n*5850,excessJ=n*(563.2*m-29.50*m*m),demand=referenceJ+excessJ;
+  if(!agrees(demand,thermal.budget.requiredHeatIntoSystemJ)||
+    !agrees(referenceJ,thermal.budget.diluteReferenceJ)||!agrees(excessJ,thermal.budget.excessEnthalpyJ))
+    throw new RangeError('Independent lumen budget mismatch');
+  const a=ordered(proposal.after),w=proposal.witness;
+  if(a.lifecycleId!==s.lifecycleId||a.revision!==s.revision+1||a.nextSampleId!==s.nextSampleId+1||
+    key(a.policy)!==key(s.policy)||proposal.executable!==false||w.executable!==false||
+    w.committedRevision!==null||w.authorizedHeatJ!==null||w.metabolicEnergyCreditedJ!==0||
+    key(w.request)!==key(q)||key(w.policy)!==key(s.policy)||
+    w.proposedRevision!==a.revision||w.proposedNextSampleId!==a.nextSampleId)
+    throw new RangeError('Invalid lumen prospective boundary');
+  const cooled=lumenPure(a,q.donorId,p.donor.ownerId);
+  const product=a.samples.find(h=>h.sampleId===s.nextSampleId);
+  const remainingNg=p.crystalNg-p.selected;
+  const remainingKg=remainingNg===0?0:p.crystal.massKg-transportSplitKg(p.crystal.massKg,p.selected);
+  const expectedComposition=compositionRecord({version:1,kind:'aqueous-carbohydrate-composition-proposal',
+    phase:'liquid-solution',reference:q.reference,temperatureMilliC:25000,pressurePa:100000,
+    componentsNg:{'water-liquid':p.waterNg,'sucrose-aqueous':p.selected,'glucose-aqueous':0,'fructose-aqueous':0}});
+  if(!product||!('kind' in product)||key(product)!==key({schemaVersion:1,kind:'prospective-unified-digestive-composite',
+    sampleId:s.nextSampleId,ownerId:p.productOwner,propertyModel:q.propertyModel,composition:expectedComposition,
+    lineage:{crystalId:q.crystalId,solventId:q.solventId,donorId:q.donorId,formedAtRevision:a.revision}}))
+    throw new RangeError('Lumen product composition, owner or lineage mismatch');
+  const expectedRecords=s.samples.filter(h=>!p.ids.includes(h.sampleId));
+  if(remainingNg>0)expectedRecords.push({...p.crystal,massKg:remainingKg});
+  expectedRecords.push({...p.donor,temperatureC:thermal.projectedDonorAfterC},product);
+  expectedRecords.sort((x,y)=>x.sampleId-y.sampleId);
+  if(key(a.samples)!==key(expectedRecords)||transportKgToNg(remainingKg)!==remainingNg)
+    throw new RangeError('Lumen adjacent records mismatch');
+  const cap=p.donor.massKg*4182,loss=cap*(p.donor.temperatureC-cooled.temperatureC);
+  if(!agrees(loss,demand)||!agrees(w.heat.requiredJ,demand)||!agrees(w.heat.projectedLossJ,loss)||
+    w.heat.residualJ!==w.heat.projectedLossJ-w.heat.requiredJ||
+    key(w.createdIds)!==key([s.nextSampleId])||
+    key(w.retiredIds)!==key(remainingNg>0?[q.solventId]:[q.crystalId,q.solventId])||
+    key(w.before)!==key(s.samples.filter(h=>p.ids.includes(h.sampleId)))||
+    key(w.after)!==key(a.samples.filter(h=>p.ids.includes(h.sampleId)||h.sampleId===s.nextSampleId)))
+    throw new RangeError('Lumen independent thermal witness mismatch');
+  return Object.freeze({modelId:UNIFIED_DIGESTIVE_THERMAL_MODEL.id,
+    donorBeforeC:p.donor.temperatureC,donorAfterC:cooled.temperatureC,requiredJ:demand,lossJ:loss,
+    residualJ:loss-demand,referenceDissolutionJ:referenceJ,finiteExcessJ:excessJ,
+    availableAfterJ:cap*(cooled.temperatureC-25),contactDeclared:true as const,
+    physicalContactVerified:false as const,authorizedHeatJ:null,thermalConductanceWPerK:null,
+    nonReferenceDissolutionHeatJ:null,finiteHydrolysisHeatJ:null,usableMetabolicEnergyJ:0,
+    executable:false as const});
+}
