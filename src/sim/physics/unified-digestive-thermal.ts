@@ -144,7 +144,6 @@ import type { AqueousComposition } from '../chemistry/compositional-reactions.js
 import { compositionRecord } from '../chemistry/compositional-reactions.js';
 import { compartmentOwnerId } from '../biology/metabolism/compartments.js';
 import { transportSplitKg } from '../biology/metabolism/transport-mass.js';
-import { planContinuousDigestiveThermalEndpoint } from './digestive-dissolution-thermal.js';
 import type { ReferenceStamp } from './reference-contract.js';
 
 export interface LumenCompositeView {
@@ -191,7 +190,9 @@ export interface LumenFormationView {
     proposedRevision:number;
     proposedNextSampleId:number;
     policy:LumenScopeView['policy'];
-    heat:Readonly<{requiredJ:number;projectedLossJ:number;residualJ:number}>;
+    heat:Readonly<{modelId:'prospective-digestive-thermal-v1';requiredJ:number;projectedLossJ:number;residualJ:number;
+      donorSampleId:number;donorMassNg:number;donorCapacityJPerK:number;donorBeforeC:number;donorAfterC:number;
+      availableBeforeJ:number;availableAfterJ:number;referenceDissolutionJ:number;finiteExcessJ:number;selectedSystemMassNg:number}>;
     executable:false;committedRevision:null;authorizedHeatJ:null;metabolicEnergyCreditedJ:0;
   }>;
 }
@@ -267,16 +268,23 @@ export function validateLumenThermalSettlement(input:LumenScopeView,q:LumenForma
     e.scopeKey!==key(s)||e.requestKey!==key(q)||key(ordered(proposal.before))!==key(s))
     throw new RangeError('Stale or incompatible lumen thermal evidence');
   const p=lumenParticipants(s,q,e.contact);
-  const thermal=planContinuousDigestiveThermalEndpoint({reference:q.reference,
-    crystal:{sampleId:q.crystalId,materialId:'sucrose',phase:'solid',massNg:p.crystalNg,temperatureMilliC:25000},
-    solvent:{sampleId:q.solventId,materialId:'water',phase:'liquid',massNg:p.waterNg,temperatureMilliC:25000},
-    donor:{sampleId:q.donorId,materialId:'water',phase:'liquid',massNg:p.donorNg,temperatureC:p.donor.temperatureC},
-    selectedCrystalNg:p.selected,finalTemperatureMilliC:25000,pressurePa:100000});
+  // PR #92 owns the sole shared prospective kernel planBinary64DigestiveSettlement.
+  // This is a read-only independent reconstruction of its witness, not a planner.
+  const total=BigInt(p.crystalNg)+BigInt(p.waterNg)+BigInt(p.donorNg);
+  if(total>BigInt(MAX_TRANSPORT_MASS_NG)||p.waterNg<=0||p.donorNg<=0||
+    !Number.isFinite(p.donor.temperatureC)||p.donor.temperatureC<25||p.donor.temperatureC>30||
+    getMaterial('water').specificHeatJPerKgK!==4182||getMaterial('sucrose').specificHeatJPerKgK!==1240)
+    throw new RangeError('Unsupported lumen thermal boundary');
+  const {budget}=planVersionedCandidateBinary(q.reference,{kind:'pure-crystal-plus-pure-water',
+    crystalNg:p.selected,solventWaterNg:p.waterNg,crystalTemperatureMilliC:25000,
+    waterTemperatureMilliC:25000,finalTemperatureMilliC:25000,pressurePa:100000});
+  if(budget.initialSensibleJ!==0||budget.finalSensibleJ!==0)
+    throw new RangeError('Unsupported lumen sensible endpoint');
   // Literal independent candidate reconstruction, no duplicated spendable energy.
   const n=p.selected/342297000000,m=n/(p.waterNg/1e12);
   const referenceJ=n*5850,excessJ=n*(563.2*m-29.50*m*m),demand=referenceJ+excessJ;
-  if(!agrees(demand,thermal.budget.requiredHeatIntoSystemJ)||
-    !agrees(referenceJ,thermal.budget.diluteReferenceJ)||!agrees(excessJ,thermal.budget.excessEnthalpyJ))
+  if(!agrees(demand,budget.requiredHeatIntoSystemJ)||
+    !agrees(referenceJ,budget.diluteReferenceJ)||!agrees(excessJ,budget.excessEnthalpyJ))
     throw new RangeError('Independent lumen budget mismatch');
   const a=ordered(proposal.after),w=proposal.witness;
   if(a.lifecycleId!==s.lifecycleId||a.revision!==s.revision+1||a.nextSampleId!==s.nextSampleId+1||
@@ -298,12 +306,26 @@ export function validateLumenThermalSettlement(input:LumenScopeView,q:LumenForma
     throw new RangeError('Lumen product composition, owner or lineage mismatch');
   const expectedRecords=s.samples.filter(h=>!p.ids.includes(h.sampleId));
   if(remainingNg>0)expectedRecords.push({...p.crystal,massKg:remainingKg});
-  expectedRecords.push({...p.donor,temperatureC:thermal.projectedDonorAfterC},product);
+  const cap=p.donor.massKg*4182,t0=p.donor.temperatureC,availableBeforeJ=cap*(t0-25);
+  const predicted=t0-budget.requiredHeatIntoSystemJ/cap;
+  if(!(demand>0)||!(cap>0)||availableBeforeJ<budget.requiredHeatIntoSystemJ||
+    !Number.isFinite(predicted)||predicted<25||predicted>=t0)
+    throw new RangeError('Insufficient or unresolved lumen heat');
+  expectedRecords.push({...p.donor,temperatureC:predicted},product);
   expectedRecords.sort((x,y)=>x.sampleId-y.sampleId);
   if(key(a.samples)!==key(expectedRecords)||transportKgToNg(remainingKg)!==remainingNg)
     throw new RangeError('Lumen adjacent records mismatch');
-  const cap=p.donor.massKg*4182,loss=cap*(p.donor.temperatureC-cooled.temperatureC);
-  if(!agrees(loss,demand)||!agrees(w.heat.requiredJ,demand)||!agrees(w.heat.projectedLossJ,loss)||
+  const loss=cap*(t0-cooled.temperatureC),availableAfterJ=cap*(cooled.temperatureC-25);
+  fields(w.heat,['modelId','requiredJ','projectedLossJ','residualJ','donorSampleId','donorMassNg',
+    'donorCapacityJPerK','donorBeforeC','donorAfterC','availableBeforeJ','availableAfterJ',
+    'referenceDissolutionJ','finiteExcessJ','selectedSystemMassNg']);
+  if(w.heat.modelId!==UNIFIED_DIGESTIVE_THERMAL_MODEL.id||w.heat.donorSampleId!==q.donorId||
+    w.heat.donorMassNg!==p.donorNg||w.heat.selectedSystemMassNg!==Number(total)||
+    w.heat.donorCapacityJPerK!==cap||w.heat.donorBeforeC!==t0||w.heat.donorAfterC!==cooled.temperatureC||
+    w.heat.availableBeforeJ!==availableBeforeJ||w.heat.availableAfterJ!==availableAfterJ||
+    !agrees(w.heat.referenceDissolutionJ,referenceJ)||!agrees(w.heat.finiteExcessJ,excessJ)||
+    !agrees(loss,demand)||!agrees(loss,budget.requiredHeatIntoSystemJ)||
+    !agrees(w.heat.requiredJ,demand)||!agrees(w.heat.projectedLossJ,loss)||
     w.heat.residualJ!==w.heat.projectedLossJ-w.heat.requiredJ||
     key(w.createdIds)!==key([s.nextSampleId])||
     key(w.retiredIds)!==key(remainingNg>0?[q.solventId]:[q.crystalId,q.solventId])||
@@ -313,7 +335,7 @@ export function validateLumenThermalSettlement(input:LumenScopeView,q:LumenForma
   return Object.freeze({modelId:UNIFIED_DIGESTIVE_THERMAL_MODEL.id,
     donorBeforeC:p.donor.temperatureC,donorAfterC:cooled.temperatureC,requiredJ:demand,lossJ:loss,
     residualJ:loss-demand,referenceDissolutionJ:referenceJ,finiteExcessJ:excessJ,
-    availableAfterJ:cap*(cooled.temperatureC-25),contactDeclared:true as const,
+    availableAfterJ,contactDeclared:true as const,
     physicalContactVerified:false as const,authorizedHeatJ:null,thermalConductanceWPerK:null,
     nonReferenceDissolutionHeatJ:null,finiteHydrolysisHeatJ:null,usableMetabolicEnergyJ:0,
     executable:false as const});
