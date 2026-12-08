@@ -19,7 +19,7 @@ export function decodeScope(s){
  const retired=new Set(),historical=new Map(),live=new Map(s.samples.map(x=>[x.sampleId,x]));let revision=0;
  const samples=s.samples.map(x=>{
   if(!Object.hasOwn(x,'kind')){
-   fields(x,'sampleId ownerId materialId massKg temperatureC phase');assert.ok(allowed.has(x.ownerId),'foreign pure owner');
+   fields(x,'sampleId ownerId materialId massKg temperatureC phase');assert.ok(allowed.has(x.ownerId),'foreign pure owner');assert.equal(x.materialId,x.ownerId==='digestive-food:'+id?'sucrose':'water');
    return {kind:'pure',sampleId:x.sampleId,ownerId:x.ownerId,materialId:x.materialId,phase:x.phase,massNg:kg(x.massKg),temperatureC:x.temperatureC};
   }
   fields(x,'schemaVersion kind sampleId ownerId propertyModel composition lineage');
@@ -46,6 +46,10 @@ export function decodeScope(s){
  });
  const state={lifecycle:s.lifecycleId,revision:s.revision,nextSampleId:s.nextSampleId,samples};
  const a=ledger(state,id);
+ assert.ok([policy.bodyCap,policy.absorbedCap,policy.totalWaterCap,policy.combinedCap,policy.crystalCap,policy.freeCap,policy.productCap,policy.freeReserve,policy.bodyReserve].every(n=>n<=MAX),'capacity domain');
+ assert.ok(policy.bodyCap%Q===0n&&policy.crystalCap%Q===0n&&policy.bodyReserve<=policy.bodyCap&&policy.bodyCap<=policy.totalWaterCap&&policy.freeReserve<=policy.freeCap,'capacity policy');
+ assert.ok(policy.productCap<=policy.combinedCap&&policy.crystalCap<=policy.combinedCap&&policy.freeCap<=policy.combinedCap,'combined cap policy');
+ assert.ok(a.body<=policy.bodyCap&&a.absorbed<=policy.absorbedCap&&a.free<=policy.freeCap&&a.crystal<=policy.crystalCap&&a.retainedWater<=policy.totalWaterCap&&a.combinedDigestive<=policy.combinedCap&&a.productMass<=policy.productCap,'actual nested capacity');
  return {state,policy,balances:a,headroom:{drink:[policy.bodyCap-a.body,policy.totalWaterCap-a.retainedWater].reduce((a,b)=>a<b?a:b),
   feed:[policy.crystalCap-a.crystal,policy.combinedCap-a.combinedDigestive].reduce((a,b)=>a<b?a:b),
   provision:[policy.freeCap-a.free,policy.combinedCap-a.combinedDigestive].reduce((a,b)=>a<b?a:b)}};

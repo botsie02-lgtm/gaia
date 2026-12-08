@@ -57,7 +57,7 @@ if(process.argv[1]&&resolve(process.argv[1])===self){
    const original=external(a),founder=external(b),out=external(c,false);
    ensure(dirname(founder)!==dirname(out)&&dirname(original)!==dirname(out)&&original!==founder);
    const k0=readFileSync(original),k1=readFileSync(founder);
-   try{const blob=backupOriginal(m,k0,k1);ensure(verifyBackup(m,blob,k1));writeFileSync(out,blob,{mode:0o600,flag:'wx'});}finally{k0.fill(0);k1.fill(0);}
+   try{const blob=backupOriginal(m,k0,k1);ensure(verifyBackup(m,blob,k1));writeFileSync(out,blob,{mode:0o600,flag:'wx'});ensure(verifyBackup(m,readFileSync(out),k1));}finally{k0.fill(0);k1.fill(0);}
   }else if(mode==='verify'){
    const blob=external(a),founder=external(b);ensure(dirname(blob)!==dirname(founder));const k=readFileSync(founder);
    try{ensure(verifyBackup(m,readFileSync(blob),k));}finally{k.fill(0);}

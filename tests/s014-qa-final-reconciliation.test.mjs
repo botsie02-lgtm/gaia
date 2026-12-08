@@ -50,6 +50,7 @@ test('QA S014 nested component/owner/lineage and post-formation capacity tamper 
   x=>x.samples.push({...a.samples[1]})
  ]){const bad=structuredClone(c);mutate(bad);assert.throws(()=>auditNestedFormation(b,bad,q));}
  assert.equal(decodeScope(c).balances.retainedWater,500000000000n);
+ for(const patch of [{totalWaterCapacityNg:499999999999},{bodyWaterCapacityNg:125e9},{combinedDigestiveCapacityNg:250e9},{compositeCapacityNg:312499999999}])assert.throws(()=>decodeScope({...c,policy:{...c.policy,...patch}}),/capacity|cap policy/);
 });
 test('QA S014 independent post-provisioning floor, raw urgency and fresh binding',()=>{
  const water={bodyNg:375000000000n,foodNg:125000000000n,digestiveNg:0n,digestiveCapNg:250000000000n,maxTargetNg:250000000000n,
