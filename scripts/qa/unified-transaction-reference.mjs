@@ -9,7 +9,7 @@ const id=x=>assert.ok(Number.isSafeInteger(x)&&x>0,'identity');
 const min=(a,b)=>a<b?a:b;
 const positive=x=>{nat(x,'mass');assert.ok(x>0n&&x<=MAX,'mass domain');};
 const roles=agent=>({crystal:'digestive-food:'+agent,solvent:'metabolism-digestive-solvent:'+agent,
- product:'metabolism-digestive-solution:'+agent,body:'body-water:'+agent,absorbed:'metabolism-absorbed-nutrients:'+agent,waste:'waste-water:'+agent});
+ product:'metabolism-digestive-lumen:'+agent,body:'body-water:'+agent,absorbed:'metabolism-absorbed-nutrients:'+agent,waste:'waste-water:'+agent});
 function components(x){
  if(x.kind==='binary'){
   positive(x.waterNg);positive(x.sucroseNg);positive(x.waterNg+x.sucroseNg);

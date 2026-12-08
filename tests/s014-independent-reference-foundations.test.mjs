@@ -22,7 +22,7 @@ function fixture(){
  // Literal fabricated successor, not generated from the oracle.
  const after={lifecycle:before.lifecycle,revision:8,nextSampleId:11,samples:[
   {...before.samples[0],massNg:93750000000n},{...before.samples[2],temperatureC:28.90924493825385},
-  ...before.samples.slice(3),{kind:'binary',sampleId:10,ownerId:'metabolism-digestive-solution:1',phase:'liquid',reference,
+  ...before.samples.slice(3),{kind:'binary',sampleId:10,ownerId:'metabolism-digestive-lumen:1',phase:'liquid',reference,
    temperatureC:25,pressurePa:100000,waterNg:125000000000n,sucroseNg:31250000000n,lineage:{crystalId:1,solventId:2,donorId:3,formedAtRevision:8}}]};
  return {before,after,q,policy};
 }
@@ -82,9 +82,11 @@ test('QA S014 independent categorical quantization and Brier exact vectors',()=>
  assert.deepEqual(distribution([0n,0n,0n]),[342n,341n,341n]);
  assert.deepEqual(distribution([3n,1n]),[683n,341n]);
  assert.deepEqual(distribution([0n,0n,0n,0n]),[256n,256n,256n,256n]);
- assert.deepEqual(brier([512n,512n],0),{numerator:524288n,denominator:2097152n,lossQ:16384n});
+ assert.deepEqual(brier([512n,512n],0),{numerator:524288n,denominator:2097152n,lossQ:256n});
  assert.equal(brier([Q,0n],1).lossQ,L);
  assert.equal(brier([Q,0n],0).lossQ,0n);
+ assert.deepEqual(distribution([2n,0n]),[768n,256n]);assert.deepEqual(brier([768n,256n],1),{numerator:1179648n,denominator:2097152n,lossQ:576n});
+ assert.throws(()=>distribution([4097n,0n]));
 });
 test('QA S014 prequential ordering, censoring, exact signed progress and count saturation',()=>{
  const trace=referenceTrace([0,null,0,1],2);
@@ -105,15 +107,23 @@ test('QA S014 frozen prediction evaluation separates learnable and alternating s
  console.log('GAIA_QA_S014_REFERENCE_PREDICTION',printable({fabricated:true,stableLossQ:loss(p,stable),uniformStableQ:loss(uniform,stable),alternatingLossQ:loss(p,alternating),uniformAlternatingQ:loss(uniform,alternating),stableProgress,misleading}));
 });
 test('QA S014 evidence provenance, actual-request mismatch and occlusion censoring',()=>{
- const ctx={owner:4,scope:'A'},ticket={...ctx,sequence:1,tick:6,expectedTick:7,request:'move',endpoint:'p',target:'source'},
-  actual={...ctx,sequence:1,tick:6,request:'move',actual:'move',status:'committed',endpoint:'p'},obs={...ctx,tick:7,target:'source',visible:true,present:false};
- assert.equal(classifyTicket(ticket,actual,obs,ctx),'absent');
- assert.equal(classifyTicket(ticket,actual,{...obs,present:true},ctx),'present');
- for(const patch of [{visible:false},{present:null},{target:'other'}])assert.equal(classifyTicket(ticket,actual,{...obs,...patch},ctx),'censored');
+ const ctx={owner:4,scope:'A'},ticket={...ctx,family:'source-recheck',sequence:1,tick:6,expectedTick:7,request:'move',endpoint:'p',target:'source',profile:'food-v1',doseQ:128n,originEvidence:'fact-1'},
+  actual={...ctx,sequence:1,tick:6,request:'move',actual:'move',status:'committed',endpoint:'p',originEvidence:'fact-1'},
+  obs={...ctx,tick:7,target:'source',visible:true,kindIncluded:true,present:true,eligible:true,profile:'food-v1',stockQ:128n};
+ assert.equal(classifyTicket(ticket,actual,obs,ctx),0);
+ assert.equal(classifyTicket(ticket,actual,{...obs,stockQ:127n},ctx),1);
+ assert.equal(classifyTicket(ticket,actual,{...obs,present:false},ctx),2);
+ for(const patch of [{visible:false},{present:null},{target:'other'},{kindIncluded:false},{eligible:false},{profile:'other'}])assert.equal(classifyTicket(ticket,actual,{...obs,...patch},ctx),'censored');
  assert.equal(classifyTicket(ticket,{...actual,actual:'rest'},obs,ctx),'censored');
  assert.equal(classifyTicket(ticket,{...actual,sequence:2},obs,ctx),'unmatched');
+ assert.equal(classifyTicket(ticket,{...actual,originEvidence:'forged'},obs,ctx),'unmatched');
  assert.equal(classifyTicket(ticket,actual,{...obs,owner:5},ctx),'foreign');
  assert.equal(classifyTicket(ticket,actual,{...obs,scope:'B'},ctx),'foreign');
+ const move={...ticket,family:'local-move'};
+ assert.equal(classifyTicket(move,actual,null,ctx),0);
+ assert.equal(classifyTicket(move,{...actual,status:'rejected',actualExecutor:true},null,ctx),1);
+ assert.equal(classifyTicket(move,{...actual,status:'rejected',actualExecutor:false},null,ctx),'censored');
+ assert.equal(classifyTicket(move,{...actual,actual:'rest'},null,ctx),'censored');
  const row={...ctx,tick:7,index:0,target:'source',visible:true,value:'absent'};
  assert.deepEqual(evaluateEvidence([row,row,{...row,tick:8},{...row,tick:9,value:'present'}],4,'A'),{accepted:3,novel:2,duplicates:1});
  assert.throws(()=>evaluateEvidence([row,{...row,tick:6}],4,'A'),/out-of-order/);

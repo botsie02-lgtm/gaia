@@ -1,10 +1,10 @@
 // Evaluator-only arithmetic and evidence fixtures. Not an ICCC agent/policy.
 // The exact Q/L/count choices here are a proposed review vector, not approval.
 import assert from 'node:assert/strict';
-export const Q=1024n,L=65535n,COUNT_CAP=4096n;
+export const Q=1024n,L=1024n,COUNT_CAP=4096n;
 const sum=a=>a.reduce((x,y)=>x+y,0n);
 export function distribution(counts){
- assert.ok(counts.length>=2&&counts.length<=4&&counts.every(n=>typeof n==='bigint'&&n>=0n));
+ assert.ok(counts.length>=2&&counts.length<=4&&counts.every(n=>typeof n==='bigint'&&n>=0n)&&sum(counts)<=COUNT_CAP);
  const weights=counts.map(n=>n+1n),den=sum(weights),numerators=weights.map(n=>n*Q);
  const out=numerators.map(n=>n/den);
  const order=weights.map((_,i)=>i).sort((a,b)=>{const x=numerators[a]%den,y=numerators[b]%den;return x>y?-1:x<y?1:a-b;});
@@ -23,7 +23,7 @@ export function referenceTrace(labels,K){
  for(const y of labels){
   if(y===null){rows.push({censored:true,counts:[...counts]});continue;}
   const pre=[...counts],p=distribution(pre),loss=brier(p,y);
-  if(sum(counts)>=COUNT_CAP)counts=counts.map(n=>n/2n); // explicit proposed ordering: score pre-update then halve, then increment
+  if(sum(counts)===COUNT_CAP)counts=counts.map(n=>n/2n); // explicit proposed ordering: score pre-update then halve, then increment
   counts[y]++;
   rows.push({censored:false,pre,p,loss,post:[...counts]});
  }
@@ -37,14 +37,24 @@ export function progress(losses){
 // Independently reconcile a fabricated evaluator ticket. Match actual legal
 // executor outcome and later permitted observation, never absence by occlusion.
 export function classifyTicket(ticket,outcome,observation,context){
- if(ticket.owner!==context.owner||outcome.owner!==context.owner||observation.owner!==context.owner||
-    ticket.scope!==context.scope||outcome.scope!==context.scope||observation.scope!==context.scope)return 'foreign';
+ if(ticket.owner!==context.owner||outcome.owner!==context.owner||(observation&&observation.owner!==context.owner)||
+    ticket.scope!==context.scope||outcome.scope!==context.scope||(observation&&observation.scope!==context.scope))return 'foreign';
  if(outcome.sequence!==ticket.sequence||outcome.tick!==ticket.tick||outcome.request!==ticket.request||
-    observation.tick!==ticket.expectedTick)return 'unmatched';
- if(outcome.status!=='committed'||outcome.actual!==ticket.request||outcome.endpoint!==ticket.endpoint)return 'censored';
- if(observation.target!==ticket.target||!observation.visible)return 'censored';
- if(observation.present!==true&&observation.present!==false)return 'censored';
- return observation.present?'present':'absent';
+    outcome.originEvidence!==ticket.originEvidence)return 'unmatched';
+ if(outcome.actual!==ticket.request)return 'censored';
+ if(ticket.family==='local-move'){
+  if(outcome.status==='committed'&&outcome.endpoint===ticket.endpoint)return 0;
+  if(outcome.status==='rejected'&&outcome.actualExecutor===true)return 1;
+  return 'censored';
+ }
+ if(ticket.family!=='source-recheck')return 'censored';
+ if(outcome.status!=='committed'||outcome.endpoint!==ticket.endpoint||!observation)return 'censored';
+ if(observation.tick!==ticket.expectedTick)return 'unmatched';
+ if(observation.target!==ticket.target||!observation.visible||!observation.kindIncluded)return 'censored';
+ if(observation.present===false)return 2;
+ if(observation.present!==true||observation.eligible!==true||observation.profile!==ticket.profile||
+    typeof observation.stockQ!=='bigint'||observation.stockQ<0n||typeof ticket.doseQ!=='bigint'||ticket.doseQ<=0n)return 'censored';
+ return observation.stockQ>=ticket.doseQ?0:1;
 }
 // Evaluator retains complete semantic facts outside policy; temporal samples
 // can train without duplicating a discovery. Not a bounded agent store.
