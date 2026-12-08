@@ -149,7 +149,11 @@ function totals(s:UnifiedScope) {
   if(biology.blockers.length||biology.lumenMassNg>p.compositeCapacityNg||free>BigInt(p.pureDigestiveCapacityNg)||
     absorbed>BigInt(p.pureAbsorbedCapacityNg)||body>BigInt(p.bodyWaterCapacityNg))throw new RangeError('Unified compartment capacity exceeded');
   return Object.freeze({...biology,bodyWaterNg:Number(body),freeWaterNg:Number(free),absorbedWaterNg:Number(absorbed),
-    crystalNg:Number(crystal),donorWaterNg:donor.toString()});
+    crystalNg:Number(crystal),donorWaterNg:donor.toString(),
+    drinkHeadroomNg:Math.min(p.bodyWaterCapacityNg-Number(body),biology.waterHeadroomNg),
+    feedHeadroomNg:Math.min(biology.crystallineHeadroomNg,biology.combinedHeadroomNg),
+    provisionHeadroomNg:Math.min(p.pureDigestiveCapacityNg-Number(free),biology.combinedHeadroomNg),
+    compositeHeadroomNg:p.compositeCapacityNg-biology.lumenMassNg});
 }
 export function validateUnifiedScope(s:UnifiedScope):UnifiedScope {
   exactFields(s,['schemaVersion','kind','lifecycleId','revision','nextSampleId','policy','samples']);
