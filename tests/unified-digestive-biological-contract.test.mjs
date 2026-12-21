@@ -144,11 +144,11 @@ test('post-turnover headroom alone is insufficient: conservative provisioning pr
  assert.equal(save(s),old);
  const j=JSON.parse(old),i=PhysicalInventory.restore(j.i),c=PhysicalConsumption.restore(i,j.c);
  c.advanceWaterTurnover({agentId:7,startMs:0,endMs:H,expectedInventoryRevision:i.revision});
- const actual=scheduleDigestiveSolventInterval(i,c,provisioningPolicy,{startMs:0,endMs:H,expectedInventoryRevision:i.revision});
- assert.equal(actual.proposal.plannedNg,a.projectedProvisioningUpperNg);
+ const scheduled=scheduleDigestiveSolventInterval(i,c,provisioningPolicy,{startMs:0,endMs:H,expectedInventoryRevision:i.revision});
+ assert.equal(scheduled.proposal.plannedNg,a.projectedProvisioningUpperNg);
  assert.equal(c.retainedWaterBalances(7).bodyNg,a.projectedPostProvisioningBodyLowerNg);
  assert.equal(c.retainedWaterBalances(7).totalNg,250e9);
- console.log('GAIA_ICCC_POST_PROVISIONING '+JSON.stringify({projected:a,actualBodyNg:c.retainedWaterBalances(7).bodyNg,actualProvisionedNg:actual.proposal.plannedNg}));
+ console.log('GAIA_ICCC_POST_PROVISIONING '+JSON.stringify({projected:a,actualBodyNg:c.retainedWaterBalances(7).bodyNg,actualProvisionedNg:scheduled.proposal.plannedNg}));
 });
 test('fresh own-authority selection reader binds individual, tick, exact action, policy, configuration and feasibility',()=>{
  const s=actual(),old=save(s),identity={agentId:7,tick:0,actionKey:boundary.actionKey};
