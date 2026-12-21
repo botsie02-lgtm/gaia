@@ -40,7 +40,26 @@ test('canonical nested composition and adjacent partition conserve full retained
  assert.equal(p.after.retainedFoodMatterNg,625e8);assert.equal(p.after.combinedDigestiveNg,3125e8);
  assert.equal(p.after.embeddedWaterNg,125e9);assert.equal(p.after.soluteNg,3125e7);
  assert.equal(p.after.lumenMassNg,15625e7);assert.equal(p.after.donorWaterNg,'125000000000');
- assert.equal(p.after.feedHeadroomNg-p.before.feedHeadroomNg,3125e7);
+ // Independent literal bounds: combined occupancy is unchanged, so
+ // released crystalline capacity cannot increase effective feed capacity.
+ assert.equal(p.before.retainedFoodMatterNg,625e8);
+ assert.equal(p.before.combinedDigestiveNg,3125e8);
+ assert.equal(p.before.crystallineHeadroomNg,1875e8);
+ assert.equal(p.after.crystallineHeadroomNg,21875e7);
+ assert.equal(p.after.crystallineHeadroomNg-p.before.crystallineHeadroomNg,3125e7);
+ assert.equal(p.before.combinedHeadroomNg,1875e8);
+ assert.equal(p.after.combinedHeadroomNg,1875e8);
+ assert.equal(p.before.feedHeadroomNg,1875e8);
+ assert.equal(p.after.feedHeadroomNg,1875e8);
+ // Independent contrasting fixture: crystal-limited feeding genuinely gains
+ // 31.25 g when the combined cap has enough unused space.
+ const roomy=copy(s);roomy.policy.combinedDigestiveCapacityNg=625e9;
+ const contrast=assess(roomy,successor(roomy));
+ assert.equal(contrast.before.feedHeadroomNg,1875e8);
+ assert.equal(contrast.after.feedHeadroomNg,21875e7);
+ assert.equal(contrast.after.combinedHeadroomNg,3125e8);
+ assert.equal(contrast.after.retainedWaterNg,500e9);
+ assert.equal(contrast.after.retainedFoodMatterNg,625e8);
  assert.equal(p.executable,false);assert.equal(p.physicalHeatVerified,false);assert.equal(p.committedRevision,null);
  assert.deepEqual(s,before);assert.deepEqual(a,after);assert.deepEqual(p,assess(copy(s),copy(a)));
  console.log('GAIA_NESTED_BIOLOGICAL_PARTITION '+JSON.stringify(p));
